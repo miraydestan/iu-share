@@ -136,7 +136,7 @@ You can run the application using:
 
 ---
 
-## 📸 Screenshots
+## Screenshots
 
 Screenshots of the application will be added as the UI development progresses.
 
