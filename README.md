@@ -6,7 +6,7 @@ The application aims to provide a student-focused platform where users can easil
 
 ---
 
-## 📱 About the Project
+## About the Project
 
 Students often have items they no longer need or temporarily need but do not want to purchase. IUShare aims to make this process easier by creating a university-focused marketplace and sharing platform.
 
@@ -21,7 +21,7 @@ The application is designed specifically for the İstanbul University student co
 
 ---
 
-## ✨ Planned Features
+## Planned Features
 
 * Student login
 * Create and browse item listings
@@ -154,7 +154,7 @@ The main goal of IUShare is to create a simple and useful digital platform for �
 
 ---
 
-## 📚 Course
+## Course
 
 **Course:** Mobile Application Development
 **Project Type:** Final Project
@@ -162,7 +162,7 @@ The main goal of IUShare is to create a simple and useful digital platform for �
 
 ---
 
-## 👩‍💻 Developer
+## Developer
 
 **Miray Destan Yiğit**
 
