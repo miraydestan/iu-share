@@ -21,11 +21,23 @@ export default function AppTabs() {
       <TabSlot style={{ height: '100%' }} />
       <TabList asChild>
         <CustomTabList>
-          <TabTrigger name="home" href="/" asChild>
-            <TabButton>Home</TabButton>
+          <TabTrigger name="index" href="/" asChild>
+            <TabButton>Giriş</TabButton>
+          </TabTrigger>
+          <TabTrigger name="home" href="/home" asChild>
+            <TabButton>Ana Sayfa</TabButton>
           </TabTrigger>
           <TabTrigger name="explore" href="/explore" asChild>
             <TabButton>Explore</TabButton>
+          </TabTrigger>
+          <TabTrigger name="borrow-requests" href="/borrow-requests" asChild>
+            <TabButton>Ödünç Talepleri</TabButton>
+          </TabTrigger>
+          <TabTrigger name="create-borrow-request" href="/create-borrow-request" asChild>
+            <TabButton>Talep Oluştur</TabButton>
+          </TabTrigger>
+          <TabTrigger name="favorites" href="/favorites" asChild>
+            <TabButton>Favorilerim</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
