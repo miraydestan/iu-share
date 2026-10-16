@@ -1,127 +1,299 @@
-import {
-  Tabs,
-  TabList,
-  TabTrigger,
-  TabSlot,
-  TabTriggerSlotProps,
-  TabListProps,
-} from 'expo-router/ui';
-import { SymbolView } from 'expo-symbols';
-import { Pressable, useColorScheme, View, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ExternalLink } from './external-link';
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
+import { AppIcon } from '@/components/ui/app-icon';
 
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+export type BottomTabKey = 'home' | 'explore' | 'create' | 'messages' | 'profile';
 
-export default function AppTabs() {
-  return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
-      <TabList asChild>
-        <CustomTabList>
-          <TabTrigger name="index" href="/" asChild>
-            <TabButton>Giriş</TabButton>
-          </TabTrigger>
-          <TabTrigger name="home" href="/home" asChild>
-            <TabButton>Ana Sayfa</TabButton>
-          </TabTrigger>
-          <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton>Explore</TabButton>
-          </TabTrigger>
-          <TabTrigger name="borrow-requests" href="/borrow-requests" asChild>
-            <TabButton>Ödünç Talepleri</TabButton>
-          </TabTrigger>
-          <TabTrigger name="create-borrow-request" href="/create-borrow-request" asChild>
-            <TabButton>Talep Oluştur</TabButton>
-          </TabTrigger>
-          <TabTrigger name="favorites" href="/favorites" asChild>
-            <TabButton>Favorilerim</TabButton>
-          </TabTrigger>
-        </CustomTabList>
-      </TabList>
-    </Tabs>
-  );
+export interface AppTabsProps {
+  activeTab?: BottomTabKey;
+  onCreateListing?: () => void;
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabsProps) {
+  const insets = useSafeAreaInsets();
+
+  const handleTabPress = (tab: BottomTabKey) => {
+    if (tab === 'home') {
+      if (activeTab !== 'home') {
+        router.push('/home');
+      }
+      return;
+    }
+
+    if (tab === 'explore') {
+      if (activeTab !== 'explore') {
+        router.push('/explore');
+      }
+      return;
+    }
+
+    if (tab === 'create') {
+      if (onCreateListing) {
+        onCreateListing();
+      } else {
+        Alert.alert(
+          'İlan Ver',
+          'Satılık ürün ilanı oluşturma ekranı yakında eklenecektir.'
+        );
+      }
+      return;
+    }
+
+    if (tab === 'messages') {
+      Alert.alert(
+        'Mesajlar',
+        'Mesajlaşma altyapısı henüz aktif değildir. Yakında doğrudan uygulama içi mesajlaşma başlayacaktır.'
+      );
+      return;
+    }
+
+    if (tab === 'profile') {
+      Alert.alert(
+        'Profil',
+        'Öğrenci profil ekranı yakında eklenecektir.'
+      );
+      return;
+    }
+  };
+
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
-          {children}
-        </ThemedText>
-      </ThemedView>
-    </Pressable>
-  );
-}
-
-export function CustomTabList(props: TabListProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
-
-  return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Expo Starter
-        </ThemedText>
-
-        {props.children}
-
-        <ExternalLink href="https://docs.expo.dev" asChild>
-          <Pressable style={styles.externalPressable}>
-            <ThemedText type="link">Docs</ThemedText>
-            <SymbolView
-              tintColor={colors.text}
-              name={{ ios: 'arrow.up.right.square', web: 'link' }}
-              size={12}
+    <View
+      style={[
+        styles.bottomNavContainer,
+        { paddingBottom: Math.max(insets.bottom, 12) },
+      ]}>
+      <View style={styles.bottomNavInner}>
+        {/* 1. Ana Sayfa */}
+        <TouchableOpacity
+          style={styles.navItem}
+          activeOpacity={0.7}
+          onPress={() => handleTabPress('home')}
+          accessibilityLabel="Ana Sayfa"
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'home' }}>
+          <View
+            style={[
+              styles.navIconWrapper,
+              activeTab === 'home' && styles.navIconWrapperActive,
+            ]}>
+            <AppIcon
+              name="home"
+              size={20}
+              color={activeTab === 'home' ? '#0A2540' : '#64748B'}
             />
-          </Pressable>
-        </ExternalLink>
-      </ThemedView>
+          </View>
+          <Text
+            style={[
+              styles.navLabel,
+              activeTab === 'home' && styles.navLabelActive,
+            ]}>
+            Ana Sayfa
+          </Text>
+          {activeTab === 'home' && <View style={styles.navActiveDot} />}
+        </TouchableOpacity>
+
+        {/* 2. Keşfet */}
+        <TouchableOpacity
+          style={styles.navItem}
+          activeOpacity={0.7}
+          onPress={() => handleTabPress('explore')}
+          accessibilityLabel="Keşfet"
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'explore' }}>
+          <View
+            style={[
+              styles.navIconWrapper,
+              activeTab === 'explore' && styles.navIconWrapperActive,
+            ]}>
+            <AppIcon
+              name="search"
+              size={20}
+              color={activeTab === 'explore' ? '#0A2540' : '#64748B'}
+            />
+          </View>
+          <Text
+            style={[
+              styles.navLabel,
+              activeTab === 'explore' && styles.navLabelActive,
+            ]}>
+            Keşfet
+          </Text>
+          {activeTab === 'explore' && <View style={styles.navActiveDot} />}
+        </TouchableOpacity>
+
+        {/* 3. İlan Ver (Merkez Vurgulu Buton) */}
+        <TouchableOpacity
+          style={styles.navCenterItem}
+          activeOpacity={0.85}
+          onPress={() => handleTabPress('create')}
+          accessibilityLabel="İlan Ver"
+          accessibilityRole="button">
+          <View style={styles.navCenterButton}>
+            <AppIcon name="plus" size={20} color="#FFFFFF" />
+          </View>
+          <Text style={styles.navCenterLabel}>İlan Ver</Text>
+        </TouchableOpacity>
+
+        {/* 4. Mesajlar */}
+        <TouchableOpacity
+          style={styles.navItem}
+          activeOpacity={0.7}
+          onPress={() => handleTabPress('messages')}
+          accessibilityLabel="Mesajlar"
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'messages' }}>
+          <View
+            style={[
+              styles.navIconWrapper,
+              activeTab === 'messages' && styles.navIconWrapperActive,
+            ]}>
+            <AppIcon
+              name="chat"
+              size={20}
+              color={activeTab === 'messages' ? '#0A2540' : '#64748B'}
+            />
+            <View style={styles.navBadgeDot} />
+          </View>
+          <Text
+            style={[
+              styles.navLabel,
+              activeTab === 'messages' && styles.navLabelActive,
+            ]}>
+            Mesajlar
+          </Text>
+          {activeTab === 'messages' && <View style={styles.navActiveDot} />}
+        </TouchableOpacity>
+
+        {/* 5. Profil */}
+        <TouchableOpacity
+          style={styles.navItem}
+          activeOpacity={0.7}
+          onPress={() => handleTabPress('profile')}
+          accessibilityLabel="Profil"
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'profile' }}>
+          <View
+            style={[
+              styles.navIconWrapper,
+              activeTab === 'profile' && styles.navIconWrapperActive,
+            ]}>
+            <AppIcon
+              name="user"
+              size={20}
+              color={activeTab === 'profile' ? '#0A2540' : '#64748B'}
+            />
+          </View>
+          <Text
+            style={[
+              styles.navLabel,
+              activeTab === 'profile' && styles.navLabelActive,
+            ]}>
+            Profil
+          </Text>
+          {activeTab === 'profile' && <View style={styles.navActiveDot} />}
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tabListContainer: {
+  bottomNavContainer: {
     position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  bottomNavInner: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    paddingTop: 8,
+    paddingHorizontal: 8,
+    maxWidth: 768,
+    alignSelf: 'center',
     width: '100%',
-    padding: Spacing.three,
+  },
+  navItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    paddingVertical: 2,
+    cursor: 'pointer' as any,
+  },
+  navIconWrapper: {
+    width: 32,
+    height: 26,
     justifyContent: 'center',
     alignItems: 'center',
-    flexDirection: 'row',
+    position: 'relative',
   },
-  innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    flexDirection: 'row',
+  navIconWrapperActive: {
+    transform: [{ scale: 1.08 }],
+  },
+  navBadgeDot: {
+    position: 'absolute',
+    top: 0,
+    right: 2,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#0F4C81',
+  },
+  navLabel: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: '#64748B',
+    marginTop: 2,
+  },
+  navLabelActive: {
+    color: '#0A2540',
+    fontWeight: '700',
+  },
+  navActiveDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#0A2540',
+    marginTop: 2,
+  },
+  navCenterItem: {
     alignItems: 'center',
-    flexGrow: 1,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
+    justifyContent: 'center',
+    marginTop: -16,
+    paddingHorizontal: 4,
+    cursor: 'pointer' as any,
   },
-  brandText: {
-    marginRight: 'auto',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-  },
-  externalPressable: {
-    flexDirection: 'row',
+  navCenterButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#0A2540',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: Spacing.one,
-    marginLeft: Spacing.three,
+    shadowColor: '#0A2540',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 5,
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
+  },
+  navCenterLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#0A2540',
+    marginTop: 2,
   },
 });

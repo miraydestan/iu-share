@@ -1,62 +1,75 @@
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import AppTabs from '@/components/app-tabs';
 import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { AppIcon } from '@/components/ui/app-icon';
 import { Collapsible } from '@/components/ui/collapsible';
 import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function TabTwoScreen() {
   const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
   const theme = useTheme();
 
-  const contentPlatformStyle = Platform.select({
-    android: {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
-    web: {
-      paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
-  });
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/home');
+    }
+  };
 
   return (
-    <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
-      contentInset={insets}
-      contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
-      <ThemedView style={styles.container}>
-        <ThemedView style={styles.titleContainer}>
-          <ThemedText type="subtitle">Explore</ThemedText>
-          <ThemedText style={styles.centerText} themeColor="textSecondary">
-            This starter app includes example{'\n'}code to help you get started.
-          </ThemedText>
+    <View style={styles.screenWrapper}>
+      {/* Üst Çubuk */}
+      <View style={[styles.header, { paddingTop: Math.max(safeAreaInsets.top + 6, 14) }]}>
+        <TouchableOpacity
+          onPress={handleBack}
+          style={styles.headerIconButton}
+          activeOpacity={0.7}
+          accessibilityLabel="Geri Dön">
+          <AppIcon name="arrow.left" size={18} color="#0A2540" />
+        </TouchableOpacity>
+        <ThemedText type="subtitle" style={styles.headerTitle}>
+          Keşfet
+        </ThemedText>
+        <View style={styles.headerSpacer} />
+      </View>
 
-          <ExternalLink href="https://docs.expo.dev" asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.linkButton}>
-                <ThemedText type="link">Expo documentation</ThemedText>
-                <SymbolView
-                  tintColor={theme.text}
-                  name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
-                  size={12}
-                />
-              </ThemedView>
-            </Pressable>
-          </ExternalLink>
-        </ThemedView>
+      <ScrollView
+        style={[styles.scrollView, { backgroundColor: theme.background }]}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingBottom: Math.max(safeAreaInsets.bottom + 90, 110) },
+        ]}
+        showsVerticalScrollIndicator={false}>
+        <ThemedView style={styles.container}>
+          <ThemedView style={styles.titleContainer}>
+            <ThemedText type="subtitle">Keşfet & Rehber</ThemedText>
+            <ThemedText style={styles.centerText} themeColor="textSecondary">
+              IUShare kampüs pazaryeri ve paylaşım platformu kılavuzu.
+            </ThemedText>
+
+            <ExternalLink href="https://docs.expo.dev" asChild>
+              <Pressable style={({ pressed }) => pressed && styles.pressed}>
+                <ThemedView type="backgroundElement" style={styles.linkButton}>
+                  <ThemedText type="link">Expo Dökümantasyonu</ThemedText>
+                  <SymbolView
+                    tintColor={theme.text}
+                    name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
+                    size={12}
+                  />
+                </ThemedView>
+              </Pressable>
+            </ExternalLink>
+          </ThemedView>
 
         <ThemedView style={styles.sectionsWrapper}>
           <Collapsible title="File-based routing">
@@ -122,10 +135,47 @@ export default function TabTwoScreen() {
         {Platform.OS === 'web' && <WebBadge />}
       </ThemedView>
     </ScrollView>
-  );
+
+    {/* Sabit Alt Navigation (AppTabs bileşeni) */}
+    <AppTabs activeTab="explore" />
+  </View>
+);
 }
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  headerIconButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F8FAFC',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0A2540',
+    letterSpacing: -0.3,
+  },
+  headerSpacer: {
+    width: 38,
+  },
   scrollView: {
     flex: 1,
   },

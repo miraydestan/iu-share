@@ -1,0 +1,91 @@
+import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
+import type { StyleProp, ViewStyle } from 'react-native';
+
+export type AppIconName =
+  | 'tag'
+  | 'key'
+  | 'book'
+  | 'laptop'
+  | 'shirt'
+  | 'home'
+  | 'school'
+  | 'package'
+  | 'sparkles'
+  | 'heart'
+  | 'heart.fill'
+  | 'bell'
+  | 'search'
+  | 'clock'
+  | 'location'
+  | 'user'
+  | 'chat'
+  | 'plus'
+  | 'handshake'
+  | 'close'
+  | 'arrow.left'
+  | 'wave'
+  | 'info'
+  | 'sliders-horizontal'
+  | 'arrow-up-down'
+  | 'chevron.down'
+  | 'check';
+
+interface IconConfig {
+  ios: SFSymbol;
+  android: AndroidSymbol;
+  web: AndroidSymbol;
+}
+
+const ICON_MAPPING: Record<AppIconName, IconConfig> = {
+  tag: { ios: 'tag', android: 'sell', web: 'sell' },
+  key: { ios: 'key', android: 'key', web: 'key' },
+  book: { ios: 'book', android: 'book', web: 'book' },
+  laptop: { ios: 'laptopcomputer', android: 'laptop', web: 'laptop' },
+  shirt: { ios: 'tshirt', android: 'checkroom', web: 'checkroom' },
+  home: { ios: 'house', android: 'home', web: 'home' },
+  school: { ios: 'graduationcap', android: 'school', web: 'school' },
+  package: { ios: 'shippingbox', android: 'inventory_2', web: 'inventory_2' },
+  sparkles: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
+  heart: { ios: 'heart', android: 'favorite_border', web: 'favorite_border' },
+  'heart.fill': { ios: 'heart.fill', android: 'favorite', web: 'favorite' },
+  bell: { ios: 'bell', android: 'notifications', web: 'notifications' },
+  search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
+  clock: { ios: 'clock', android: 'schedule', web: 'schedule' },
+  location: { ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' },
+  user: { ios: 'person', android: 'person', web: 'person' },
+  chat: { ios: 'bubble.left', android: 'chat_bubble_outline', web: 'chat_bubble_outline' },
+  plus: { ios: 'plus', android: 'add', web: 'add' },
+  handshake: { ios: 'hands.and.sparkles', android: 'handshake', web: 'handshake' },
+  close: { ios: 'xmark', android: 'close', web: 'close' },
+  'arrow.left': { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
+  info: { ios: 'info.circle', android: 'info', web: 'info' },
+  wave: { ios: 'hand.wave', android: 'waving_hand', web: 'waving_hand' },
+  'sliders-horizontal': { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
+  'arrow-up-down': { ios: 'arrow.up.arrow.down', android: 'swap_vert', web: 'swap_vert' },
+  'chevron.down': { ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' },
+  check: { ios: 'checkmark', android: 'check', web: 'check' },
+};
+
+interface AppIconProps {
+  name: AppIconName | string;
+  size?: number;
+  color?: string;
+  style?: StyleProp<ViewStyle>;
+}
+
+export function AppIcon({ name, size = 18, color = '#0A2540', style }: AppIconProps) {
+  const config = ICON_MAPPING[name as AppIconName] ?? ICON_MAPPING.package;
+
+  return (
+    <SymbolView
+      name={{
+        ios: config.ios,
+        android: config.android,
+        web: config.web,
+      }}
+      size={size}
+      tintColor={color}
+      style={style}
+    />
+  );
+}

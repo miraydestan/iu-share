@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CATEGORIES, addBorrowRequest } from '@/constants/mock-data';
+import { AppIcon } from '@/components/ui/app-icon';
 
 const FORM_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all');
 
@@ -54,11 +55,11 @@ export default function CreateBorrowRequestScreen() {
       duration: duration.trim(),
       location: location.trim() || 'Beyazıt',
       userName: 'Miray D.',
-      icon: catObj?.icon || '📦',
+      icon: catObj?.icon || 'package',
     });
 
     Alert.alert(
-      'Talebiniz Oluşturuldu! 🎉',
+      'Talebiniz Oluşturuldu',
       'Ödünç eşya talebiniz başarıyla yayınlandı. Kampüsteki diğer öğrenciler talebinizi görebilir.',
       [
         {
@@ -84,7 +85,7 @@ export default function CreateBorrowRequestScreen() {
           onPress={handleBack}
           activeOpacity={0.7}
           accessibilityLabel="Geri Dön">
-          <Text style={styles.backButtonIcon}>←</Text>
+          <AppIcon name="arrow.left" size={18} color="#0A2540" />
         </TouchableOpacity>
 
         <View style={styles.headerTitleContainer}>
@@ -108,7 +109,7 @@ export default function CreateBorrowRequestScreen() {
           keyboardShouldPersistTaps="handled">
           {/* Bilgilendirme Notu */}
           <View style={styles.noticeBox}>
-            <Text style={styles.noticeIcon}>💡</Text>
+            <AppIcon name="info" size={20} color="#1E40AF" />
             <Text style={styles.noticeText}>
               Ödünç talepleri, öğrencilerin geçici süreyle ihtiyaç duyduğu eşyaları
               bulmasını sağlar. Lütfen ne zaman ve ne kadar süreyle ihtiyacınız olduğunu
@@ -149,7 +150,11 @@ export default function CreateBorrowRequestScreen() {
                       ]}
                       onPress={() => setSelectedCategory(cat.label)}
                       activeOpacity={0.75}>
-                      <Text style={styles.categoryOptionIcon}>{cat.icon}</Text>
+                      <AppIcon
+                        name={cat.icon}
+                        size={14}
+                        color={isSelected ? '#FFFFFF' : '#475569'}
+                      />
                       <Text
                         style={[
                           styles.categoryOptionLabel,
@@ -211,12 +216,17 @@ export default function CreateBorrowRequestScreen() {
                       ]}
                       onPress={() => setLocation(camp)}
                       activeOpacity={0.75}>
+                      <AppIcon
+                        name="location"
+                        size={11}
+                        color={isSelected ? '#FFFFFF' : '#475569'}
+                      />
                       <Text
                         style={[
                           styles.locationChipText,
                           isSelected && styles.locationChipTextSelected,
                         ]}>
-                        📍 {camp}
+                        {camp}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -406,6 +416,9 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   locationChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',

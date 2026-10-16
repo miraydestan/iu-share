@@ -15,18 +15,27 @@ import {
   MOCK_LISTINGS,
   getFavorites,
   subscribeFavorites,
+  subscribeListings,
   toggleFavorite,
 } from '@/constants/mock-data';
+import { AppIcon } from '@/components/ui/app-icon';
 
 export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
   const [favorites, setFavorites] = useState<Record<string, boolean>>(getFavorites());
+  const [, setListingsVersion] = useState(0);
 
   useEffect(() => {
-    const unsubscribe = subscribeFavorites(() => {
+    const unsubscribeFavorites = subscribeFavorites(() => {
       setFavorites(getFavorites());
     });
-    return unsubscribe;
+    const unsubscribeListings = subscribeListings(() => {
+      setListingsVersion((v) => v + 1);
+    });
+    return () => {
+      unsubscribeFavorites();
+      unsubscribeListings();
+    };
   }, []);
 
   // SADECE SATILIK ve favoriye eklenmiş ilanlar
@@ -50,7 +59,7 @@ export default function FavoritesScreen() {
           onPress={handleBack}
           activeOpacity={0.7}
           accessibilityLabel="Geri Dön">
-          <Text style={styles.backButtonIcon}>←</Text>
+          <AppIcon name="arrow.left" size={18} color="#0A2540" />
         </TouchableOpacity>
 
         <View style={styles.headerTitleContainer}>
@@ -79,7 +88,7 @@ export default function FavoritesScreen() {
         {favoriteListings.length === 0 ? (
           <View style={styles.emptyStateContainer}>
             <View style={styles.emptyHeartCircle}>
-              <Text style={styles.emptyHeartIcon}>🤍</Text>
+              <AppIcon name="heart" size={30} color="#94A3B8" />
             </View>
             <Text style={styles.emptyStateTitle}>Henüz favori ilanınız yok.</Text>
             <Text style={styles.emptyStateSubtext}>
@@ -116,11 +125,11 @@ export default function FavoritesScreen() {
                       onPress={() => toggleFavorite(listing.id)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       accessibilityLabel="Favorilerden Çıkar">
-                      <Text style={styles.favoriteIconText}>❤️</Text>
+                      <AppIcon name="heart.fill" size={14} color="#EF4444" />
                     </TouchableOpacity>
 
                     {/* İkon */}
-                    <Text style={styles.imageIconLarge}>{listing.icon}</Text>
+                    <AppIcon name={listing.icon} size={36} color="#0A2540" />
 
                     {/* Kategori Etiketi */}
                     <View style={styles.categorySmallBadge}>
@@ -147,7 +156,7 @@ export default function FavoritesScreen() {
 
                     <View style={styles.cardFooter}>
                       <View style={styles.footerRow}>
-                        <Text style={styles.metaIcon}>📍</Text>
+                        <AppIcon name="location" size={11} color="#64748B" />
                         <Text
                           style={styles.metaLocation}
                           numberOfLines={1}>
@@ -155,7 +164,7 @@ export default function FavoritesScreen() {
                         </Text>
                       </View>
                       <View style={styles.footerRow}>
-                        <Text style={styles.metaIcon}>👤</Text>
+                        <AppIcon name="user" size={11} color="#64748B" />
                         <Text
                           style={styles.metaUser}
                           numberOfLines={1}>

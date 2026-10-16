@@ -1,9 +1,17 @@
+export type ListingType = 'SATILIK' | 'KIRALIK' | 'ODUNC_TALEBI';
+
+export type RentalPeriod = 'günlük' | 'haftalık' | 'aylık';
+
+export type ListingCondition = 'Yeni' | 'İkinci el';
+export type BorrowRequestStatus = 'Aktif' | 'Tamamlandı';
+
 export interface ListingItem {
   id: string;
   title: string;
   category: string;
-  type: 'SATILIK' | 'ODUNC_TALEBI';
+  type: ListingType;
   price?: string;
+  rentalPeriod?: RentalPeriod;
   borrowNotice?: string;
   location: string;
   userName: string;
@@ -11,30 +19,51 @@ export interface ListingItem {
   duration?: string;
   icon: string;
   cardColor: string;
+  condition?: ListingCondition;
+  status?: BorrowRequestStatus;
+  createdAt?: string;
+  imageUrl?: string;
 }
 
-export const CATEGORIES = [
-  { id: 'all', label: 'Tümü'},
-  { id: 'kitap', label: 'Kitap' },
-  { id: 'elektronik', label: 'Elektronik'},
-  { id: 'giyim', label: 'Giyim'},
-  { id: 'ev', label: 'Ev & Eşya'},
-  { id: 'okul', label: 'Okul'},
-  { id: 'diger', label: 'Diğer'},
+export interface Category {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+export const CURRENT_USER_NAME = 'Miray D.';
+
+export const CATEGORIES: Category[] = [
+  { id: 'all', label: 'Tümü', icon: 'sparkles' },
+  { id: 'ders-notlari', label: 'Ders Notları ve Çıkmış Sorular', icon: 'book' },
+  { id: 'kitap-ders', label: 'Kitap ve Ders Kaynakları', icon: 'book' },
+  { id: 'elektronik', label: 'Elektronik', icon: 'laptop' },
+  { id: 'kirtasiye-sanat', label: 'Kırtasiye ve Sanat', icon: 'package' },
+  { id: 'giyim-aksesuar', label: 'Giyim ve Aksesuar', icon: 'shirt' },
+  { id: 'ev-yurt-yasam', label: 'Ev, Yurt ve Yaşam', icon: 'home' },
+  { id: 'spor-outdoor', label: 'Spor ve Outdoor', icon: 'sparkles' },
+  { id: 'hobi-oyun', label: 'Hobi ve Oyun', icon: 'sparkles' },
+  { id: 'muzik-aletleri', label: 'Müzik Aletleri', icon: 'sparkles' },
+  { id: 'bisiklet-ulasim', label: 'Bisiklet ve Ulaşım', icon: 'sparkles' },
+  { id: 'kisisel-bakim', label: 'Kişisel Bakım', icon: 'heart' },
+  { id: 'diger', label: 'Diğer', icon: 'package' },
 ];
 
 export const MOCK_LISTINGS: ListingItem[] = [
   {
     id: '1',
     title: 'Calculus Ders Kitabı',
-    category: 'Kitap',
+    category: 'Kitap ve Ders Kaynakları',
     type: 'SATILIK',
     price: '150 TL',
     location: 'Beyazıt',
     userName: 'Ayşe K.',
     userFaculty: 'Fen Fakültesi',
-    icon: '📚',
-    cardColor: '#EFF6FF',
+    icon: 'book',
+    cardColor: '#F8FAFC',
+    condition: 'İkinci el',
+    createdAt: '2026-10-15T08:30:00.000Z',
+    borrowNotice: 'Thomas Calculus 14. baskı. İçinde sadece birkaç sayfada kurşun kalemle çözümler bulunmaktadır, sayfaları temiz ve eksiksizdir.',
   },
   {
     id: '2',
@@ -45,20 +74,25 @@ export const MOCK_LISTINGS: ListingItem[] = [
     location: 'Avcılar',
     userName: 'Mehmet T.',
     userFaculty: 'Mühendislik Fak.',
-    icon: '🖱️',
-    cardColor: '#F0FDF4',
+    icon: 'laptop',
+    cardColor: '#F8FAFC',
+    condition: 'Yeni',
+    createdAt: '2026-10-16T10:15:00.000Z',
+    borrowNotice: 'Kutusu açılmamış, sıfır Logitech kablosuz fare. Yedek olarak almıştım, ihtiyacım kalmadığı için satıyorum.',
   },
   {
     id: '3',
     title: 'Kışlık Mont',
-    category: 'Giyim',
+    category: 'Giyim ve Aksesuar',
     type: 'SATILIK',
     price: '450 TL',
     location: 'Beyazıt',
     userName: 'Zeynep A.',
     userFaculty: 'Edebiyat Fakültesi',
-    icon: '🧥',
-    cardColor: '#FEF2F2',
+    icon: 'shirt',
+    cardColor: '#F8FAFC',
+    condition: 'İkinci el',
+    borrowNotice: 'M beden, içi kürklü ve çok sıcak tutan kışlık mont. Sadece bir sezon az kullanılmıştır.',
   },
   {
     id: '4',
@@ -70,33 +104,104 @@ export const MOCK_LISTINGS: ListingItem[] = [
     location: 'Beyazıt',
     userName: 'Can E.',
     userFaculty: 'Hukuk Fakültesi',
-    icon: '💻',
-    cardColor: '#FFFBEB',
+    icon: 'laptop',
+    cardColor: '#F8FAFC',
+    status: 'Aktif',
+    createdAt: '2026-10-15T10:00:00.000Z',
   },
   {
     id: '5',
     title: 'Mühendislik Hesap Makinesi',
-    category: 'Okul',
+    category: 'Kırtasiye ve Sanat',
     type: 'SATILIK',
     price: '220 TL',
     location: 'Avcılar',
     userName: 'Burak D.',
     userFaculty: 'Mühendislik Fak.',
-    icon: '🎒',
-    cardColor: '#F5F3FF',
+    icon: 'school',
+    cardColor: '#F8FAFC',
+    condition: 'İkinci el',
+    borrowNotice: 'Casio fx-991ES Plus bilimsel hesap makinesi. Sınavlar ve laboratuvar dersleri için uygundur.',
   },
   {
     id: '6',
     title: 'Final İçin Çizim Masası',
-    category: 'Ev & Eşya',
+    category: 'Ev, Yurt ve Yaşam',
     type: 'ODUNC_TALEBI',
     borrowNotice: 'Proje teslimi için 3 günlüğüne çizim masası gerekli.',
     duration: '3 gün',
     location: 'Beyazıt',
     userName: 'Elif S.',
     userFaculty: 'Mimarlık Fakültesi',
-    icon: '🪑',
-    cardColor: '#FFF7ED',
+    icon: 'home',
+    cardColor: '#F8FAFC',
+    status: 'Aktif',
+    createdAt: '2026-10-14T14:30:00.000Z',
+  },
+  {
+    id: '7',
+    title: 'Grafik Çizim Tableti',
+    category: 'Elektronik',
+    type: 'KIRALIK',
+    price: '80 TL / gün',
+    rentalPeriod: 'günlük',
+    duration: 'Günlük veya haftalık',
+    location: 'Avcılar',
+    userName: 'Selin Y.',
+    userFaculty: 'İletişim Fakültesi',
+    icon: 'laptop',
+    cardColor: '#F8FAFC',
+    condition: 'Yeni',
+    createdAt: '2026-10-16T12:00:00.000Z',
+    borrowNotice: 'Wacom One grafik tablet, kalemi ve tüm uçlarıyla birlikte eksiksiz verilecektir.',
+  },
+  {
+    id: '8',
+    title: 'Kamp Çadırı (2 Kişilik)',
+    category: 'Spor ve Outdoor',
+    type: 'KIRALIK',
+    price: '250 TL / hafta',
+    rentalPeriod: 'haftalık',
+    duration: '1 hafta',
+    location: 'Beyazıt',
+    userName: 'Emre B.',
+    userFaculty: 'Orman Fakültesi',
+    icon: 'home',
+    cardColor: '#F8FAFC',
+    condition: 'İkinci el',
+    createdAt: '2026-10-13T16:45:00.000Z',
+    borrowNotice: 'Su geçirmez 2 kişilik kamp çadırı. Hafta sonu kampları için temiz durumda teslim edilir.',
+  },
+  {
+    id: '9',
+    title: 'Tıbbi Mikroskop Seti',
+    category: 'Kitap ve Ders Kaynakları',
+    type: 'KIRALIK',
+    price: '400 TL / ay',
+    rentalPeriod: 'aylık',
+    duration: '1 ay',
+    location: 'Cerrahpaşa',
+    userName: 'Deniz M.',
+    userFaculty: 'Tıp Fakültesi',
+    icon: 'school',
+    cardColor: '#F8FAFC',
+    condition: 'Yeni',
+    borrowNotice: 'Öğrenci mikroskop seti ve preparat kutusu. Dönemlik veya aylık çalışma için uygundur.',
+  },
+  {
+    id: '10',
+    title: 'Hukuk Fakültesi Çıkmış Sorular & Notlar',
+    category: 'Ders Notları ve Çıkmış Sorular',
+    type: 'SATILIK',
+    price: 'Ücretsiz',
+    location: 'Beyazıt',
+    userName: 'Miray D.',
+    userFaculty: 'Hukuk Fakültesi',
+    icon: 'book',
+    cardColor: '#F8FAFC',
+    condition: 'Yeni',
+    createdAt: '2026-10-16T09:00:00.000Z',
+    borrowNotice: 'Medeni Hukuk ve Anayasa Hukuku dersleri için son 3 yılın vize-final çıkmış soru derlemeleri ve özet ders notları. İhtiyacı olan alt dönem arkadaşlarıma ücretsiz hediye ediyorum.',
   },
 ];
 
@@ -124,6 +229,35 @@ export const subscribeFavorites = (listener: () => void) => {
   };
 };
 
+const borrowRequestListeners = new Set<() => void>();
+
+export const subscribeBorrowRequests = (listener: () => void) => {
+  borrowRequestListeners.add(listener);
+  return () => {
+    borrowRequestListeners.delete(listener);
+  };
+};
+
+const listingListeners = new Set<() => void>();
+
+export const subscribeListings = (listener: () => void) => {
+  listingListeners.add(listener);
+  return () => {
+    listingListeners.delete(listener);
+  };
+};
+
+export const deleteListing = (id: string): boolean => {
+  const index = MOCK_LISTINGS.findIndex((item) => String(item.id) === String(id));
+  if (index !== -1) {
+    MOCK_LISTINGS.splice(index, 1);
+    listingListeners.forEach((listener) => listener());
+    borrowRequestListeners.forEach((listener) => listener());
+    return true;
+  }
+  return false;
+};
+
 export const addBorrowRequest = (newRequest: {
   title: string;
   category: string;
@@ -132,6 +266,7 @@ export const addBorrowRequest = (newRequest: {
   location: string;
   userName?: string;
   icon?: string;
+  status?: BorrowRequestStatus;
 }) => {
   const item: ListingItem = {
     id: String(Date.now()),
@@ -141,11 +276,15 @@ export const addBorrowRequest = (newRequest: {
     borrowNotice: newRequest.borrowNotice,
     duration: newRequest.duration,
     location: newRequest.location,
-    userName: newRequest.userName || 'Miray D.',
+    userName: newRequest.userName || CURRENT_USER_NAME,
     userFaculty: 'İÜ Öğrencisi',
-    icon: newRequest.icon || '📦',
-    cardColor: '#FFFBEB',
+    icon: newRequest.icon || 'package',
+    cardColor: '#F8FAFC',
+    status: newRequest.status || 'Aktif',
+    createdAt: new Date().toISOString(),
   };
   MOCK_LISTINGS.unshift(item);
+  borrowRequestListeners.forEach((listener) => listener());
+  listingListeners.forEach((listener) => listener());
   return item;
 };
