@@ -288,3 +288,42 @@ export const addBorrowRequest = (newRequest: {
   listingListeners.forEach((listener) => listener());
   return item;
 };
+
+export const addListing = (newListing: {
+  title: string;
+  category: string;
+  type: 'SATILIK' | 'KIRALIK';
+  price?: string;
+  rentalPeriod?: RentalPeriod;
+  duration?: string;
+  borrowNotice?: string;
+  location: string;
+  condition?: ListingCondition;
+  userName?: string;
+  userFaculty?: string;
+  icon?: string;
+  cardColor?: string;
+  imageUrl?: string;
+}): ListingItem => {
+  const item: ListingItem = {
+    id: String(Date.now()),
+    title: newListing.title,
+    category: newListing.category,
+    type: newListing.type,
+    price: newListing.price,
+    rentalPeriod: newListing.rentalPeriod,
+    duration: newListing.duration,
+    borrowNotice: newListing.borrowNotice,
+    location: newListing.location,
+    userName: newListing.userName || CURRENT_USER_NAME,
+    userFaculty: newListing.userFaculty || 'İÜ Öğrencisi',
+    icon: newListing.icon || 'package',
+    cardColor: newListing.cardColor || '#F8FAFC',
+    condition: newListing.condition || 'İkinci el',
+    createdAt: new Date().toISOString(),
+    imageUrl: newListing.imageUrl,
+  };
+  MOCK_LISTINGS.unshift(item);
+  listingListeners.forEach((listener) => listener());
+  return item;
+};

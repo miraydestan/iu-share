@@ -17,6 +17,7 @@ export default function RootLayout() {
         <Stack.Screen name="explore" />
         <Stack.Screen name="borrow-requests" />
         <Stack.Screen name="create-borrow-request" />
+        <Stack.Screen name="create-listing" />
         <Stack.Screen name="favorites" />
         <Stack.Screen
           name="listing/[id]"

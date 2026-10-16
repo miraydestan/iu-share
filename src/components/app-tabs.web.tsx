@@ -33,10 +33,7 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
       if (onCreateListing) {
         onCreateListing();
       } else {
-        Alert.alert(
-          'İlan Ver',
-          'Satılık ürün ilanı oluşturma ekranı yakında eklenecektir.'
-        );
+        router.push('/create-listing');
       }
       return;
     }

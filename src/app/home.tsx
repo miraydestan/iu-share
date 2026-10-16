@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -268,10 +269,7 @@ export default function HomeScreen() {
   };
 
   const handleCreateListing = () => {
-    Alert.alert(
-      'İlan Ver',
-      'Satılık ürün ilanı oluşturma ekranı yakında eklenecektir.'
-    );
+    router.push('/create-listing');
   };
 
   const favoriteCount = Object.values(favorites).filter(Boolean).length;
@@ -693,8 +691,17 @@ export default function HomeScreen() {
                       </Text>
                     </View>
 
-                    {/* Görsel Sembolü */}
-                    <AppIcon name={listing.icon} size={36} color="#0A2540" />
+                    {/* Görsel veya Kategori Simgesi */}
+                    {listing.imageUrl ? (
+                      <Image
+                        source={{ uri: listing.imageUrl }}
+                        style={styles.cardImage}
+                        contentFit="cover"
+                        accessibilityLabel={listing.title}
+                      />
+                    ) : (
+                      <AppIcon name={listing.icon} size={36} color="#0A2540" />
+                    )}
                   </View>
 
                   {/* Sağ / Orta Bölüm: İlan Bilgileri */}
@@ -1834,6 +1841,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
+    overflow: 'hidden',
+  },
+  cardImage: {
+    width: '100%',
+    height: '100%',
   },
   typeBadge: {
     position: 'absolute',

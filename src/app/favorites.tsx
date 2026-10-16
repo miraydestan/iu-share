@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -128,8 +129,17 @@ export default function FavoritesScreen() {
                       <AppIcon name="heart.fill" size={14} color="#EF4444" />
                     </TouchableOpacity>
 
-                    {/* İkon */}
-                    <AppIcon name={listing.icon} size={36} color="#0A2540" />
+                    {/* İkon veya Görsel */}
+                    {listing.imageUrl ? (
+                      <Image
+                        source={{ uri: listing.imageUrl }}
+                        style={styles.cardImage}
+                        contentFit="cover"
+                        accessibilityLabel={listing.title}
+                      />
+                    ) : (
+                      <AppIcon name={listing.icon} size={36} color="#0A2540" />
+                    )}
 
                     {/* Kategori Etiketi */}
                     <View style={styles.categorySmallBadge}>
@@ -332,6 +342,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
+    overflow: 'hidden',
+  },
+  cardImage: {
+    width: '100%',
+    height: '100%',
   },
   imageIconLarge: {
     fontSize: 42,
