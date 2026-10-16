@@ -26,6 +26,12 @@ export default function RootLayout() {
           }}
         />
         <Stack.Screen
+          name="edit-listing/[id]"
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
           name="borrow-request/[id]"
           options={{
             animation: 'slide_from_right',

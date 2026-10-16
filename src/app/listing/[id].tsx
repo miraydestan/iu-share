@@ -127,6 +127,14 @@ export default function ListingDetailScreen() {
     );
   };
 
+  // Kendi ilanıysa düzenleme akışı
+  const handleEditListing = () => {
+    router.push({
+      pathname: '/edit-listing/[id]',
+      params: { id: listing.id },
+    });
+  };
+
   // Kendi ilanıysa desteklenen silme akışı
   const handleDeleteListing = () => {
     Alert.alert(
@@ -401,15 +409,26 @@ export default function ListingDetailScreen() {
           { paddingBottom: Math.max(insets.bottom, 16) },
         ]}>
         {isOwnListing ? (
-          /* Kendi ilanıysa desteklenen silme işlemi */
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={handleDeleteListing}
-            activeOpacity={0.88}
-            accessibilityLabel="İlanı Yayından Kaldır">
-            <AppIcon name="close" size={17} color="#FFFFFF" />
-            <Text style={styles.deleteButtonText}>İlanı Yayından Kaldır</Text>
-          </TouchableOpacity>
+          /* Kendi ilanıysa Düzenle ve Yayından Kaldır butonları */
+          <View style={styles.ownListingActionsRow}>
+            <TouchableOpacity
+              style={styles.editButton}
+              onPress={handleEditListing}
+              activeOpacity={0.88}
+              accessibilityLabel="İlanı Düzenle">
+              <AppIcon name="sliders-horizontal" size={16} color="#FFFFFF" />
+              <Text style={styles.editButtonText}>İlanı Düzenle</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.deleteButtonSmall}
+              onPress={handleDeleteListing}
+              activeOpacity={0.88}
+              accessibilityLabel="İlanı Yayından Kaldır">
+              <AppIcon name="close" size={15} color="#DC2626" />
+              <Text style={styles.deleteButtonSmallText}>Kaldır</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           /* Başka bir öğrencinin ilanı için iletişim butonu */
           <TouchableOpacity
@@ -829,6 +848,48 @@ const styles = StyleSheet.create({
   deleteButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  ownListingActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  editButton: {
+    flex: 1,
+    backgroundColor: '#0A2540',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 50,
+    borderRadius: 14,
+    shadowColor: '#0A2540',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  editButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  deleteButtonSmall: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 50,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+  },
+  deleteButtonSmallText: {
+    color: '#DC2626',
+    fontSize: 14,
     fontWeight: '700',
   },
 

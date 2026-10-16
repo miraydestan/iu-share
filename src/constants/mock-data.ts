@@ -327,3 +327,53 @@ export const addListing = (newListing: {
   listingListeners.forEach((listener) => listener());
   return item;
 };
+
+export const updateListing = (
+  id: string,
+  updatedData: {
+    title: string;
+    category: string;
+    type: 'SATILIK' | 'KIRALIK';
+    price?: string;
+    rentalPeriod?: RentalPeriod;
+    duration?: string;
+    borrowNotice?: string;
+    location: string;
+    condition?: ListingCondition;
+    icon?: string;
+    cardColor?: string;
+    imageUrl?: string;
+  }
+): ListingItem | null => {
+  const index = MOCK_LISTINGS.findIndex((item) => String(item.id) === String(id));
+  if (index === -1) {
+    return null;
+  }
+
+  const existingItem = MOCK_LISTINGS[index];
+
+  // Sahiplik kontrolü: Sadece ilanın sahibi güncelleyebilir
+  if (existingItem.userName !== CURRENT_USER_NAME) {
+    return null;
+  }
+
+  const updatedItem: ListingItem = {
+    ...existingItem,
+    title: updatedData.title,
+    category: updatedData.category,
+    type: updatedData.type,
+    price: updatedData.price,
+    rentalPeriod: updatedData.rentalPeriod,
+    duration: updatedData.duration,
+    borrowNotice: updatedData.borrowNotice,
+    location: updatedData.location,
+    condition: updatedData.condition || existingItem.condition,
+    icon: updatedData.icon || existingItem.icon,
+    cardColor: updatedData.cardColor || existingItem.cardColor,
+    imageUrl: updatedData.imageUrl,
+  };
+
+  MOCK_LISTINGS[index] = updatedItem;
+  listingListeners.forEach((listener) => listener());
+  return updatedItem;
+};
