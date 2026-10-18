@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   ScrollView,
@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import AppTabs from '@/components/app-tabs';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
   CATEGORIES,
@@ -247,10 +248,6 @@ export default function BorrowRequestsScreen() {
     router.push('/create-borrow-request');
   };
 
-  const handleBack = () => {
-    router.replace('/home');
-  };
-
   return (
     <View style={styles.screenContainer}>
       <StatusBar style="dark" />
@@ -262,60 +259,48 @@ export default function BorrowRequestsScreen() {
           styles.scrollContent,
           {
             paddingTop: Math.max(insets.top + 8, 16),
-            paddingBottom: Math.max(insets.bottom + 24, 32),
+            paddingBottom: Math.max(insets.bottom + 88, 100),
           },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
-        {/* 1. Üst Başlık & Geri Butonu & Talep Oluştur Butonu */}
+        {/* 1. Üst Başlık */}
         <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={handleBack}
-            activeOpacity={0.7}
-            accessibilityLabel="Geri Dön">
-            <AppIcon name="arrow.left" size={18} color="#0A2540" />
-          </TouchableOpacity>
-
-          <View style={styles.headerTitleContainer}>
-            <View style={styles.headerTitleRow}>
-              <Text style={styles.headerTitle}>Ödünç Talepleri</Text>
-              <View style={styles.badgeCount}>
-                <Text style={styles.badgeCountText}>
-                  {sortedRequests.length} Talep
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.headerSubtitle}>
-              İÜ öğrencilerinin ihtiyaç duyduğu ürünleri keşfet.
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.headerAddButton}
-            onPress={handleCreateRequest}
-            activeOpacity={0.85}
-            accessibilityLabel="Talep Oluştur">
-            <Text style={styles.headerAddButtonText}>+ Talep</Text>
-          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Ödünç</Text>
+          <Text style={styles.headerSubtitle}>
+            İstanbul Üniversitesi kampüs içi yardımlaşma ve paylaşım
+          </Text>
         </View>
 
         {/* 2. Bilgilendirme Kutusu */}
-        <View style={styles.infoBanner}>
-          <View style={styles.infoIconWrapper}>
-            <AppIcon name="handshake" size={18} color="#B45309" />
+        <View style={styles.infoBox}>
+          <View style={styles.infoHeaderRow}>
+            <View style={styles.infoIconWrapper}>
+              <AppIcon name="handshake" size={15} color="#0A2540" />
+            </View>
+            <Text style={styles.infoTitle}>Kampüste paylaş, birlikte faydalan.</Text>
           </View>
-          <View style={styles.infoTextWrapper}>
-            <Text style={styles.infoTitle}>Yardımlaşma & Paylaşım</Text>
-            <Text style={styles.infoDescription}>
-              Bu sayfadaki ilanlar, öğrencilerin geçici süreyle ihtiyaç duyduğu
-              eşya talepleridir. Destek olmak istediğin öğrenciyle iletişime
-              geçebilirsin.
-            </Text>
-          </View>
+          <Text style={styles.infoDescription}>
+            İhtiyacın olan ürünü ödünç istemek için talep oluştur. Bir başka İstanbul Üniversitesi öğrencisinin talebine yardımcı olmak için ilanları incele.
+          </Text>
         </View>
 
-        {/* 3. Filtrele ve Sıralama Kontrolleri (Ana Sayfayla Birebir Uyumlu) */}
+        {/* 3. Belirgin “Ödünç Talebi Oluştur” Butonu */}
+        <TouchableOpacity
+          style={styles.prominentCreateButton}
+          onPress={handleCreateRequest}
+          activeOpacity={0.85}
+          accessibilityLabel="Ödünç Talebi Oluştur"
+          accessibilityRole="button">
+          <View style={styles.prominentCreateIconCircle}>
+            <AppIcon name="plus" size={18} color="#FFFFFF" />
+          </View>
+          <Text style={styles.prominentCreateButtonText}>
+            Ödünç Talebi Oluştur
+          </Text>
+        </TouchableOpacity>
+
+        {/* 3. Filtrele ve Sıralama Kontrolleri */}
         <View style={styles.controlsRow}>
           {/* Filtrele Butonu */}
           <TouchableOpacity
@@ -470,9 +455,16 @@ export default function BorrowRequestsScreen() {
           </View>
         )}
 
-        {/* 4. Ödünç Talepleri Başlığı ve Sayaç */}
+        {/* 4. Öğrencilerin Ödünç Talepleri Başlığı ve Sayaç */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionHeaderTitle}>Ödünç İhtiyaçları</Text>
+          <View style={styles.sectionTitleWithBadge}>
+            <Text style={styles.sectionHeaderTitle}>Öğrencilerin Ödünç Talepleri</Text>
+            <View style={styles.badgeCount}>
+              <Text style={styles.badgeCountText}>
+                {sortedRequests.length} Talep
+              </Text>
+            </View>
+          </View>
           {activeFiltersCount > 0 && (
             <TouchableOpacity
               activeOpacity={0.7}
@@ -896,6 +888,9 @@ export default function BorrowRequestsScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* 8. Sabit Alt Navigation (AppTabs bileşeni) */}
+      <AppTabs activeTab="borrow" />
     </View>
   );
 }
@@ -916,94 +911,91 @@ const styles = StyleSheet.create({
 
   /* Header */
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingBottom: 14,
-    gap: 12,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitleContainer: {
-    flex: 1,
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '800',
     color: '#0A2540',
     letterSpacing: -0.4,
   },
-  badgeCount: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  badgeCountText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#92400E',
-  },
   headerSubtitle: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#64748B',
-    marginTop: 2,
+    marginTop: 3,
     fontWeight: '400',
   },
-  headerAddButton: {
-    backgroundColor: '#0A2540',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  headerAddButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
 
-  /* Bilgilendirme Banner */
-  infoBanner: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFBEB',
-    marginHorizontal: HORIZONTAL_PADDING,
-    padding: 12,
-    borderRadius: 14,
+  /* Bilgilendirme Kutusu */
+  infoBox: {
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    marginHorizontal: HORIZONTAL_PADDING,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     marginBottom: 14,
-    gap: 10,
-    alignItems: 'flex-start',
+  },
+  infoHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 5,
   },
   infoIconWrapper: {
-    marginTop: 2,
-  },
-  infoTextWrapper: {
-    flex: 1,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   infoTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#92400E',
-    marginBottom: 2,
+    color: '#0A2540',
+    letterSpacing: -0.2,
+    flex: 1,
   },
   infoDescription: {
-    fontSize: 11,
-    color: '#B45309',
-    lineHeight: 16,
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 17,
+  },
+
+  /* Belirgin Ödünç Talebi Oluştur Butonu */
+  prominentCreateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0A2540',
+    marginHorizontal: HORIZONTAL_PADDING,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    gap: 10,
+    marginBottom: 18,
+    shadowColor: '#0A2540',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  prominentCreateIconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  prominentCreateButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
 
   /* Kontroller (Filtrele & Sıralama) */
@@ -1136,10 +1128,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: HORIZONTAL_PADDING,
     marginBottom: 12,
   },
+  sectionTitleWithBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   sectionHeaderTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  badgeCount: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  badgeCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
   },
   resetFiltersText: {
     fontSize: 12,

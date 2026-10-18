@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 
-export type BottomTabKey = 'home' | 'explore' | 'create' | 'messages' | 'profile';
+export type BottomTabKey = 'home' | 'borrow' | 'create' | 'messages' | 'profile' | 'explore';
 
 export interface AppTabsProps {
   activeTab?: BottomTabKey;
@@ -22,9 +22,16 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
       return;
     }
 
+    if (tab === 'borrow') {
+      if (activeTab !== 'borrow') {
+        router.push('/borrow-requests');
+      }
+      return;
+    }
+
     if (tab === 'explore') {
-      if (activeTab !== 'explore') {
-        router.push('/explore');
+      if (activeTab !== 'borrow') {
+        router.push('/borrow-requests');
       }
       return;
     }
@@ -39,18 +46,16 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
     }
 
     if (tab === 'messages') {
-      Alert.alert(
-        'Mesajlar',
-        'Mesajlaşma altyapısı henüz aktif değildir. Yakında doğrudan uygulama içi mesajlaşma başlayacaktır.'
-      );
+      if (activeTab !== 'messages') {
+        router.push('/messages');
+      }
       return;
     }
 
     if (tab === 'profile') {
-      Alert.alert(
-        'Profil',
-        'Öğrenci profil ekranı yakında eklenecektir.'
-      );
+      if (activeTab !== 'profile') {
+        router.push('/profile');
+      }
       return;
     }
   };
@@ -91,33 +96,33 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
           {activeTab === 'home' && <View style={styles.navActiveDot} />}
         </TouchableOpacity>
 
-        {/* 2. Keşfet */}
+        {/* 2. Ödünç */}
         <TouchableOpacity
           style={styles.navItem}
           activeOpacity={0.7}
-          onPress={() => handleTabPress('explore')}
-          accessibilityLabel="Keşfet"
+          onPress={() => handleTabPress('borrow')}
+          accessibilityLabel="Ödünç"
           accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'explore' }}>
+          accessibilityState={{ selected: activeTab === 'borrow' }}>
           <View
             style={[
               styles.navIconWrapper,
-              activeTab === 'explore' && styles.navIconWrapperActive,
+              activeTab === 'borrow' && styles.navIconWrapperActive,
             ]}>
             <AppIcon
-              name="search"
+              name="handshake"
               size={20}
-              color={activeTab === 'explore' ? '#0A2540' : '#64748B'}
+              color={activeTab === 'borrow' ? '#0A2540' : '#64748B'}
             />
           </View>
           <Text
             style={[
               styles.navLabel,
-              activeTab === 'explore' && styles.navLabelActive,
+              activeTab === 'borrow' && styles.navLabelActive,
             ]}>
-            Keşfet
+            Ödünç
           </Text>
-          {activeTab === 'explore' && <View style={styles.navActiveDot} />}
+          {activeTab === 'borrow' && <View style={styles.navActiveDot} />}
         </TouchableOpacity>
 
         {/* 3. İlan Ver (Merkez Vurgulu Buton) */}

@@ -18,6 +18,7 @@ import {
   CURRENT_USER_NAME,
   deleteListing,
   getFavorites,
+  getOrCreateConversationForListing,
   ListingItem,
   MOCK_LISTINGS,
   subscribeFavorites,
@@ -121,10 +122,16 @@ export default function ListingDetailScreen() {
 
   // Başka bir öğrencinin ilanı için iletişim butonu
   const handleContactPress = () => {
-    Alert.alert(
-      'Mesajlaşma Altyapısı',
-      `${listing.userName} öğrencisine "${listing.title}" ilanı için mesaj gönderme altyapısı henüz aktif değildir. Yakında doğrudan uygulama içi mesajlaşma başlayacaktır.`
-    );
+    if (!listing) return;
+    const result = getOrCreateConversationForListing(listing);
+    if (!result.conversation) {
+      Alert.alert('Bilgi', result.error || 'Bu ilana mesaj gönderilemiyor.');
+      return;
+    }
+    router.push({
+      pathname: '/chat/[id]',
+      params: { id: result.conversation.id },
+    });
   };
 
   // Kendi ilanıysa düzenleme akışı
@@ -435,9 +442,9 @@ export default function ListingDetailScreen() {
             style={styles.contactButton}
             onPress={handleContactPress}
             activeOpacity={0.88}
-            accessibilityLabel="İlan Sahibiyle İletişime Geç">
+            accessibilityLabel="Satıcıya Mesaj Gönder">
             <AppIcon name="chat" size={18} color="#FFFFFF" />
-            <Text style={styles.contactButtonText}>İlan Sahibiyle İletişime Geç</Text>
+            <Text style={styles.contactButtonText}>Satıcıya Mesaj Gönder</Text>
           </TouchableOpacity>
         )}
       </View>

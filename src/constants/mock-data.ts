@@ -31,7 +31,8 @@ export interface Category {
   icon: string;
 }
 
-export const CURRENT_USER_NAME = 'Miray D.';
+import { CURRENT_USER, CURRENT_USER_ID, CURRENT_USER_NAME, UserProfile } from './user';
+export { CURRENT_USER, CURRENT_USER_ID, CURRENT_USER_NAME, UserProfile };
 
 export const CATEGORIES: Category[] = [
   { id: 'all', label: 'Tümü', icon: 'sparkles' },
@@ -377,3 +378,6 @@ export const updateListing = (
   listingListeners.forEach((listener) => listener());
   return updatedItem;
 };
+
+export * from './messages-data';
+

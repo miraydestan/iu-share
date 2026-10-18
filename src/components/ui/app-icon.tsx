@@ -28,7 +28,13 @@ export type AppIconName =
   | 'sliders-horizontal'
   | 'arrow-up-down'
   | 'chevron.down'
-  | 'check';
+  | 'chevron.right'
+  | 'send'
+  | 'reply'
+  | 'check'
+  | 'shield'
+  | 'logout'
+  | 'sliders';
 
 interface IconConfig {
   ios: SFSymbol;
@@ -63,7 +69,13 @@ const ICON_MAPPING: Record<AppIconName, IconConfig> = {
   'sliders-horizontal': { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
   'arrow-up-down': { ios: 'arrow.up.arrow.down', android: 'swap_vert', web: 'swap_vert' },
   'chevron.down': { ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' },
+  'chevron.right': { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  send: { ios: 'paperplane.fill', android: 'send', web: 'send' },
+  reply: { ios: 'arrowshape.turn.up.left', android: 'reply', web: 'reply' },
   check: { ios: 'checkmark', android: 'check', web: 'check' },
+  shield: { ios: 'shield', android: 'shield', web: 'shield' },
+  logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
+  sliders: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
 };
 
 interface AppIconProps {

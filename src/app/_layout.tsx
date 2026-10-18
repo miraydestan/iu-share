@@ -19,6 +19,14 @@ export default function RootLayout() {
         <Stack.Screen name="create-borrow-request" />
         <Stack.Screen name="create-listing" />
         <Stack.Screen name="favorites" />
+        <Stack.Screen name="messages" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen
+          name="chat/[id]"
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
         <Stack.Screen
           name="listing/[id]"
           options={{

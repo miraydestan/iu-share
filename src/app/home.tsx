@@ -412,43 +412,7 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* 4. Kampüs Paylaşımı Alanı (+ İlan Ver kaldırıldı, iki ayrı buton eklendi) */}
-        <View style={styles.bannerContainer}>
-          <View style={styles.bannerContent}>
-            <View style={styles.bannerBadge}>
-              <Text style={styles.bannerBadgeText}>KAMPÜS PAYLAŞIMI</Text>
-            </View>
-            <Text style={styles.bannerTitle}>
-              İhtiyacın olanı bul veya ödünç talep et!
-            </Text>
-            <Text style={styles.bannerDescription}>
-              Kitap, teknoloji veya ders notları; İÜ öğrencileri arasında güvenle paylaş.
-            </Text>
-
-            {/* İki Ayrı Aksiyon Butonu */}
-            <View style={styles.bannerActionsRow}>
-              <TouchableOpacity
-                style={styles.bannerCreateButton}
-                activeOpacity={0.85}
-                onPress={() => router.push('/create-borrow-request')}>
-                <Text style={styles.bannerCreateButtonText}>
-                  Ödünç Talebi Oluştur
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.bannerViewButton}
-                activeOpacity={0.85}
-                onPress={() => router.push('/borrow-requests')}>
-                <Text style={styles.bannerViewButtonText}>
-                  Ödünç Taleplerini Gör
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-
-        {/* 5. Filtrele ve Sıralama Kontrolleri (Yan yana iki modern kontrol) */}
+        {/* 4. Filtrele ve Sıralama Kontrolleri (Yan yana iki modern kontrol) */}
         <View style={styles.controlsRow}>
           {/* Filtrele Butonu */}
           <TouchableOpacity
@@ -1272,88 +1236,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
 
-  /* 4. Banner (Kampüs Paylaşımı) */
-  bannerContainer: {
-    marginHorizontal: HORIZONTAL_PADDING,
-    marginBottom: 20,
-    borderRadius: 18,
-    backgroundColor: '#0A2540',
-    overflow: 'hidden',
-    shadowColor: '#0A2540',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  bannerContent: {
-    padding: 18,
-  },
-  bannerBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  bannerBadgeText: {
-    color: '#93C5FD',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-  },
-  bannerTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 22,
-    letterSpacing: -0.2,
-  },
-  bannerDescription: {
-    color: '#CBD5E1',
-    fontSize: 12,
-    marginTop: 4,
-    lineHeight: 17,
-  },
-  bannerActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
-  },
-  bannerCreateButton: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bannerCreateButtonText: {
-    color: '#0A2540',
-    fontSize: 12,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  bannerViewButton: {
-    flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bannerViewButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-
-  /* 5. Filtrele ve Sıralama Kontrolleri */
+  /* 4. Filtrele ve Sıralama Kontrolleri */
   controlsRow: {
     flexDirection: 'row',
     gap: 10,

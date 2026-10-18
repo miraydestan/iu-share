@@ -104,12 +104,7 @@ export default function LoginScreen() {
 
             {/* Şifre Alanı */}
             <View style={styles.inputGroup}>
-              <View style={styles.labelRow}>
-                <Text style={styles.inputLabel}>Şifre</Text>
-                <TouchableOpacity activeOpacity={0.7}>
-                  <Text style={styles.forgotPasswordText}>Şifremi Unuttum</Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={styles.inputLabel}>Şifre</Text>
               <View
                 style={[
                   styles.inputWrapper,
@@ -136,6 +131,11 @@ export default function LoginScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
+              <TouchableOpacity
+                style={styles.forgotPasswordButton}
+                activeOpacity={0.7}>
+                <Text style={styles.forgotPasswordText}>Şifremi Unuttum</Text>
+              </TouchableOpacity>
             </View>
 
             {/* Giriş Yap Butonu */}
@@ -266,6 +266,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1E293B',
     marginBottom: 6,
+  },
+  forgotPasswordButton: {
+    alignSelf: 'flex-end',
+    marginTop: 8,
   },
   forgotPasswordText: {
     fontSize: 12,

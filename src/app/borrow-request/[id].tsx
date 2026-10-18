@@ -14,7 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import {
+  CURRENT_USER_NAME,
   getFavorites,
+  getOrCreateConversationForListing,
   MOCK_LISTINGS,
   subscribeFavorites,
   toggleFavorite,
@@ -74,11 +76,23 @@ export default function BorrowRequestDetailScreen() {
     );
   }
 
+  const isOwnRequest = request?.userName === CURRENT_USER_NAME;
+
   const handleContactPress = () => {
-    Alert.alert(
-      'Destek Ol & İletişim',
-      `${request.userName} adlı öğrenciye "${request.title}" ödünç talebi için mesaj gönderme ve buluşma ayarlama özelliği yakında eklenecektir.`
-    );
+    if (!request) return;
+    if (isOwnRequest) {
+      Alert.alert('Bilgi', 'Kendi ödünç talebinize mesaj gönderemezsiniz.');
+      return;
+    }
+    const result = getOrCreateConversationForListing(request);
+    if (!result.conversation) {
+      Alert.alert('Bilgi', result.error || 'Bu talebe mesaj gönderilemiyor.');
+      return;
+    }
+    router.push({
+      pathname: '/chat/[id]',
+      params: { id: result.conversation.id },
+    });
   };
 
   const initials = request.userName
@@ -233,20 +247,29 @@ export default function BorrowRequestDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Sabit Alt Buton (Öğrenciye Destek Ol) */}
+      {/* Sabit Alt Buton (Öğrenciye Destek Ol veya Kendi Talebiniz) */}
       <View
         style={[
           styles.bottomBar,
           { paddingBottom: Math.max(insets.bottom + 8, 16) },
         ]}>
-        <TouchableOpacity
-          style={styles.primaryActionButton}
-          activeOpacity={0.85}
-          onPress={handleContactPress}
-          accessibilityLabel="Öğrenciye Destek Ol">
-          <AppIcon name="handshake" size={18} color="#FFFFFF" />
-          <Text style={styles.primaryActionButtonText}>Öğrenciye Destek Ol</Text>
-        </TouchableOpacity>
+        {isOwnRequest ? (
+          <View style={styles.ownRequestContainer}>
+            <View style={styles.ownRequestBadge}>
+              <AppIcon name="user" size={16} color="#0A2540" />
+              <Text style={styles.ownRequestBadgeText}>Bu Sizin Ödünç Talebiniz</Text>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.primaryActionButton}
+            activeOpacity={0.85}
+            onPress={handleContactPress}
+            accessibilityLabel="Öğrenciye Destek Ol">
+            <AppIcon name="handshake" size={18} color="#FFFFFF" />
+            <Text style={styles.primaryActionButtonText}>Öğrenciye Destek Ol</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -564,6 +587,27 @@ const styles = StyleSheet.create({
   primaryActionButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  ownRequestContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
+  ownRequestBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  ownRequestBadgeText: {
+    color: '#1D4ED8',
+    fontSize: 14,
     fontWeight: '700',
   },
 });
