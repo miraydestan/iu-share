@@ -23,6 +23,7 @@ export interface ListingItem {
   status?: BorrowRequestStatus;
   createdAt?: string;
   imageUrl?: string;
+  viewCount?: number;
 }
 
 export interface Category {
@@ -53,6 +54,7 @@ export const CATEGORIES: Category[] = [
 export const MOCK_LISTINGS: ListingItem[] = [
   {
     id: '1',
+    viewCount: 142,
     title: 'Calculus Ders Kitabı',
     category: 'Kitap ve Ders Kaynakları',
     type: 'SATILIK',
@@ -68,6 +70,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '2',
+    viewCount: 89,
     title: 'Kablosuz Mouse',
     category: 'Elektronik',
     type: 'SATILIK',
@@ -83,6 +86,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '3',
+    viewCount: 215,
     title: 'Kışlık Mont',
     category: 'Giyim ve Aksesuar',
     type: 'SATILIK',
@@ -97,6 +101,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '4',
+    viewCount: 64,
     title: 'Laptop İhtiyacı',
     category: 'Elektronik',
     type: 'ODUNC_TALEBI',
@@ -112,6 +117,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '5',
+    viewCount: 178,
     title: 'Mühendislik Hesap Makinesi',
     category: 'Kırtasiye ve Sanat',
     type: 'SATILIK',
@@ -126,6 +132,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '6',
+    viewCount: 92,
     title: 'Final İçin Çizim Masası',
     category: 'Ev, Yurt ve Yaşam',
     type: 'ODUNC_TALEBI',
@@ -141,6 +148,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '7',
+    viewCount: 128,
     title: 'Grafik Çizim Tableti',
     category: 'Elektronik',
     type: 'KIRALIK',
@@ -158,6 +166,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '8',
+    viewCount: 95,
     title: 'Kamp Çadırı (2 Kişilik)',
     category: 'Spor ve Outdoor',
     type: 'KIRALIK',
@@ -175,6 +184,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '9',
+    viewCount: 53,
     title: 'Tıbbi Mikroskop Seti',
     category: 'Kitap ve Ders Kaynakları',
     type: 'KIRALIK',
@@ -191,6 +201,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '10',
+    viewCount: 310,
     title: 'Hukuk Fakültesi Çıkmış Sorular & Notlar',
     category: 'Ders Notları ve Çıkmış Sorular',
     type: 'SATILIK',
@@ -205,6 +216,44 @@ export const MOCK_LISTINGS: ListingItem[] = [
     borrowNotice: 'Medeni Hukuk ve Anayasa Hukuku dersleri için son 3 yılın vize-final çıkmış soru derlemeleri ve özet ders notları. İhtiyacı olan alt dönem arkadaşlarıma ücretsiz hediye ediyorum.',
   },
 ];
+
+// GÃ¶rÃ¼ntÃ¼lenme SayÄ±sÄ± YÃ¶netimi (Ä°lan baÅÄ±na baÄÄ±msÄ±z sayaÃ§)
+const listingViewCounts: Record<string, number> = {
+  '1': 142,
+  '2': 89,
+  '3': 215,
+  '4': 64,
+  '5': 178,
+  '6': 92,
+  '7': 128,
+  '8': 95,
+  '9': 53,
+  '10': 310,
+};
+
+export const getListingViewCount = (id: string): number => {
+  const strId = String(id);
+  if (listingViewCounts[strId] !== undefined) {
+    return listingViewCounts[strId];
+  }
+  const item = MOCK_LISTINGS.find((i) => String(i.id) === strId);
+  const initialCount = item?.viewCount ?? 0;
+  listingViewCounts[strId] = initialCount;
+  return initialCount;
+};
+
+export const incrementListingViewCount = (id: string): number => {
+  const strId = String(id);
+  const current = getListingViewCount(strId);
+  const next = current + 1;
+  listingViewCounts[strId] = next;
+
+  const item = MOCK_LISTINGS.find((i) => String(i.id) === strId);
+  if (item) {
+    item.viewCount = next;
+  }
+  return next;
+};
 
 // Favori State Yardımcıları (Tüm ekranlar ve kategoriler arasında senkronize)
 export const getFavoriteKey = (id: string, type?: ListingType | string): string => {
@@ -327,6 +376,7 @@ export const addBorrowRequest = (newRequest: {
     cardColor: '#F8FAFC',
     status: newRequest.status || 'Aktif',
     createdAt: new Date().toISOString(),
+    viewCount: 0,
   };
   MOCK_LISTINGS.unshift(item);
   borrowRequestListeners.forEach((listener) => listener());
@@ -367,6 +417,7 @@ export const addListing = (newListing: {
     condition: newListing.condition || 'İkinci el',
     createdAt: new Date().toISOString(),
     imageUrl: newListing.imageUrl,
+    viewCount: 0,
   };
   MOCK_LISTINGS.unshift(item);
   listingListeners.forEach((listener) => listener());
@@ -416,6 +467,7 @@ export const updateListing = (
     icon: updatedData.icon || existingItem.icon,
     cardColor: updatedData.cardColor || existingItem.cardColor,
     imageUrl: updatedData.imageUrl,
+    viewCount: existingItem.viewCount ?? 0,
   };
 
   MOCK_LISTINGS[index] = updatedItem;

@@ -83,7 +83,7 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
             <AppIcon
               name="home"
               size={20}
-              color={activeTab === 'home' ? '#0A2540' : '#64748B'}
+              color={activeTab === 'home' ? '#091526' : '#64748B'}
             />
           </View>
           <Text
@@ -112,7 +112,7 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
             <AppIcon
               name="handshake"
               size={20}
-              color={activeTab === 'borrow' ? '#0A2540' : '#64748B'}
+              color={activeTab === 'borrow' ? '#091526' : '#64748B'}
             />
           </View>
           <Text
@@ -154,7 +154,7 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
             <AppIcon
               name="chat"
               size={20}
-              color={activeTab === 'messages' ? '#0A2540' : '#64748B'}
+              color={activeTab === 'messages' ? '#091526' : '#64748B'}
             />
             <View style={styles.navBadgeDot} />
           </View>
@@ -184,7 +184,7 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
             <AppIcon
               name="user"
               size={20}
-              color={activeTab === 'profile' ? '#0A2540' : '#64748B'}
+              color={activeTab === 'profile' ? '#091526' : '#64748B'}
             />
           </View>
           <Text
@@ -256,14 +256,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   navLabelActive: {
-    color: '#0A2540',
+    color: '#091526',
     fontWeight: '700',
   },
   navActiveDot: {
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#0A2540',
+    backgroundColor: '#091526',
     marginTop: 2,
   },
   navCenterItem: {

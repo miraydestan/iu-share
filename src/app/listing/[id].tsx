@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   SafeAreaView,
@@ -13,11 +13,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Eye } from 'lucide-react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
   CURRENT_USER_NAME,
   deleteListing,
   getFavorites,
+  getListingViewCount,
+  incrementListingViewCount,
   isItemFavorite,
   getOrCreateConversationForListing,
   ListingItem,
@@ -62,6 +65,21 @@ export default function ListingDetailScreen() {
   const listing: ListingItem | undefined = listingId
     ? MOCK_LISTINGS.find((item) => String(item.id) === String(listingId))
     : undefined;
+
+  // Görüntülenme Sayısı Yönetimi (Yalnızca sayfa açılışında 1 kez artar, re-render'larda tekrar artmaz)
+  const recordedListingIdRef = useRef<string | null>(null);
+  const [viewCount, setViewCount] = useState<number>(() => {
+    return listingId ? getListingViewCount(String(listingId)) : 0;
+  });
+
+  useEffect(() => {
+    if (!listingId || !listing) return;
+    if (recordedListingIdRef.current !== String(listingId)) {
+      recordedListingIdRef.current = String(listingId);
+      const updatedCount = incrementListingViewCount(String(listingId));
+      setViewCount(updatedCount);
+    }
+  }, [listingId, listing]);
 
   // Favori ve ilan verisi senkronizasyonu
   useEffect(() => {
@@ -351,6 +369,18 @@ export default function ListingDetailScreen() {
                 </View>
               </>
             )}
+
+            {/* Görüntülenme Sayısı */}
+            <View style={styles.specDivider} />
+            <View
+              style={styles.specItem}
+              accessibilityLabel={`Görüntülenme sayısı: ${viewCount}`}>
+              <View style={styles.specLabelGroup}>
+                <Eye size={15} color="#0A2540" />
+                <Text style={styles.specLabel}>Görüntülenme</Text>
+              </View>
+              <Text style={styles.specValue}>{viewCount} görüntülenme</Text>
+            </View>
 
             {/* İlan Tarihi (veri varsa) */}
             {formattedDate && (
