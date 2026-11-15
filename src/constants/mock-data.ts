@@ -206,20 +206,64 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
 ];
 
-// Favori State Yardımcıları (Tüm ekranlar arasında senkronize)
+// Favori State Yardımcıları (Tüm ekranlar ve kategoriler arasında senkronize)
+export const getFavoriteKey = (id: string, type?: ListingType | string): string => {
+  if (type) {
+    return `${type}_${id}`;
+  }
+  const item = MOCK_LISTINGS.find((i) => String(i.id) === String(id));
+  if (item?.type) {
+    return `${item.type}_${id}`;
+  }
+  return String(id);
+};
+
 let currentFavorites: Record<string, boolean> = {
-  '1': true,
+  'SATILIK_1': true,
 };
 
 const favoriteListeners = new Set<() => void>();
 
 export const getFavorites = (): Record<string, boolean> => ({ ...currentFavorites });
 
-export const toggleFavorite = (id: string) => {
-  currentFavorites = {
-    ...currentFavorites,
-    [id]: !currentFavorites[id],
-  };
+export const isItemFavorite = (
+  item: { id: string; type?: ListingType | string },
+  favoritesMap?: Record<string, boolean>
+): boolean => {
+  const favs = favoritesMap || currentFavorites;
+  const key = getFavoriteKey(item.id, item.type);
+  return !!favs[key] || (item.type === 'SATILIK' && !!favs[item.id]);
+};
+
+export const getFavoriteCount = (favoritesMap?: Record<string, boolean>): number => {
+  const favs = favoritesMap || currentFavorites;
+  return MOCK_LISTINGS.filter((item) => isItemFavorite(item, favs)).length;
+};
+
+export const toggleFavorite = (id: string, type?: ListingType | string) => {
+  const key = getFavoriteKey(id, type);
+  const item = MOCK_LISTINGS.find((i) => String(i.id) === String(id));
+  const resolvedType = type || item?.type;
+
+  const isFav =
+    !!currentFavorites[key] ||
+    (resolvedType ? !!currentFavorites[`${resolvedType}_${id}`] : false) ||
+    (resolvedType === 'SATILIK' && !!currentFavorites[id]);
+
+  const nextFavorites = { ...currentFavorites };
+
+  if (isFav) {
+    delete nextFavorites[key];
+    delete nextFavorites[id];
+    if (resolvedType) {
+      delete nextFavorites[`${resolvedType}_${id}`];
+    }
+  } else {
+    delete nextFavorites[id];
+    nextFavorites[key] = true;
+  }
+
+  currentFavorites = nextFavorites;
   favoriteListeners.forEach((listener) => listener());
 };
 

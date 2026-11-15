@@ -1,5 +1,17 @@
+import { MaterialSymbols_400Regular_Filled } from '@expo-google-fonts/material-symbols/400Regular_Filled';
+import { loadAsync } from 'expo-font';
 import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
 import type { StyleProp, ViewStyle } from 'react-native';
+
+const FILLED_WEIGHT = {
+  name: 'MaterialSymbols_400Regular_Filled',
+  font: MaterialSymbols_400Regular_Filled,
+};
+
+// Preload filled symbol font so filled symbols render immediately
+loadAsync({
+  [FILLED_WEIGHT.name]: FILLED_WEIGHT.font,
+}).catch(() => {});
 
 export type AppIconName =
   | 'tag'
@@ -87,14 +99,24 @@ interface AppIconProps {
 
 export function AppIcon({ name, size = 18, color = '#0A2540', style }: AppIconProps) {
   const config = ICON_MAPPING[name as AppIconName] ?? ICON_MAPPING.package;
+  const isFilled = name === 'heart.fill' || (typeof name === 'string' && name.endsWith('.fill'));
 
   return (
     <SymbolView
+      key={isFilled ? 'filled' : 'regular'}
       name={{
         ios: config.ios,
         android: config.android,
         web: config.web,
       }}
+      weight={
+        isFilled
+          ? {
+              ios: 'regular',
+              android: FILLED_WEIGHT,
+            }
+          : undefined
+      }
       size={size}
       tintColor={color}
       style={style}

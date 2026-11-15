@@ -13,8 +13,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  ListingItem,
   MOCK_LISTINGS,
   getFavorites,
+  isItemFavorite,
   subscribeFavorites,
   subscribeListings,
   toggleFavorite,
@@ -39,14 +41,29 @@ export default function FavoritesScreen() {
     };
   }, []);
 
-  // SADECE SATILIK ve favoriye eklenmiş ilanlar
-  const favoriteListings = MOCK_LISTINGS.filter((item) => {
-    if (item.type !== 'SATILIK') return false;
-    return !!favorites[item.id];
-  });
+  // SATILIK, KIRALIK ve ODUNC_TALEBI kategorilerindeki tüm favoriler
+  const favoriteListings = MOCK_LISTINGS.filter((item) => isItemFavorite(item, favorites));
 
   const handleBack = () => {
-    router.replace('/home');
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/home');
+    }
+  };
+
+  const handleItemPress = (item: ListingItem) => {
+    if (item.type === 'ODUNC_TALEBI') {
+      router.push({
+        pathname: '/borrow-request/[id]',
+        params: { id: item.id },
+      });
+    } else {
+      router.push({
+        pathname: '/listing/[id]',
+        params: { id: item.id },
+      });
+    }
   };
 
   return (
@@ -73,7 +90,7 @@ export default function FavoritesScreen() {
             </View>
           </View>
           <Text style={styles.headerSubtitle}>
-            Kaydettiğiniz satılık kampüs ilanları
+            Kaydettiğiniz satılık, kiralık ve ödünç kampüs ilanları
           </Text>
         </View>
       </View>
@@ -93,7 +110,7 @@ export default function FavoritesScreen() {
             </View>
             <Text style={styles.emptyStateTitle}>Henüz favori ilanınız yok.</Text>
             <Text style={styles.emptyStateSubtext}>
-              Beğendiğiniz satılık ürünlerin üzerindeki kalp butonuna basarak
+              Beğendiğiniz satılık, kiralık veya ödünç ürünlerin üzerindeki kalp butonuna basarak
               ilanları favorilerinize kaydedebilirsiniz.
             </Text>
             <TouchableOpacity
@@ -105,87 +122,121 @@ export default function FavoritesScreen() {
           </View>
         ) : (
           <View style={styles.listingsGrid}>
-            {favoriteListings.map((listing) => (
-              <View key={listing.id} style={styles.cardWrapper}>
-                <View style={styles.cardContainer}>
-                  {/* Görsel Alanı */}
-                  <View
-                    style={[
-                      styles.imagePlaceholder,
-                      { backgroundColor: listing.cardColor },
-                    ]}>
-                    {/* SATILIK Rozeti */}
-                    <View style={styles.typeBadge}>
-                      <Text style={styles.typeBadgeText}>SATILIK</Text>
+            {favoriteListings.map((listing) => {
+              const isFav = isItemFavorite(listing, favorites);
+
+              return (
+                <View key={`${listing.type}_${listing.id}`} style={styles.cardWrapper}>
+                  <TouchableOpacity
+                    style={styles.cardContainer}
+                    activeOpacity={0.85}
+                    onPress={() => handleItemPress(listing)}
+                    accessibilityLabel={`${listing.title}, ${listing.category}`}>
+                    {/* Görsel Alanı */}
+                    <View
+                      style={[
+                        styles.imagePlaceholder,
+                        { backgroundColor: listing.cardColor || '#F8FAFC' },
+                      ]}>
+                      {/* SATILIK / KİRALIK / ÖDÜNÇ Rozeti */}
+                      <View
+                        style={[
+                          styles.typeBadge,
+                          listing.type === 'KIRALIK' && styles.typeBadgeKiralik,
+                          listing.type === 'ODUNC_TALEBI' && styles.typeBadgeOdunc,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.typeBadgeText,
+                            listing.type === 'KIRALIK' && styles.typeBadgeTextKiralik,
+                            listing.type === 'ODUNC_TALEBI' && styles.typeBadgeTextOdunc,
+                          ]}>
+                          {listing.type === 'KIRALIK'
+                            ? 'KİRALIK'
+                            : listing.type === 'ODUNC_TALEBI'
+                            ? 'ÖDÜNÇ'
+                            : 'SATILIK'}
+                        </Text>
+                      </View>
+
+                      {/* Favori Kalp Butonu (Tıklanınca favoriden kaldırır) */}
+                      <TouchableOpacity
+                        style={styles.favoriteButton}
+                        activeOpacity={0.7}
+                        onPress={() => toggleFavorite(listing.id, listing.type)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel={isFav ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}>
+                        <AppIcon
+                          name={isFav ? 'heart.fill' : 'heart'}
+                          size={14}
+                          color="#EF4444"
+                        />
+                      </TouchableOpacity>
+
+                      {/* İkon veya Görsel */}
+                      {listing.imageUrl ? (
+                        <Image
+                          source={{ uri: listing.imageUrl }}
+                          style={styles.cardImage}
+                          contentFit="cover"
+                          accessibilityLabel={listing.title}
+                        />
+                      ) : (
+                        <AppIcon name={listing.icon} size={36} color="#0A2540" />
+                      )}
+
+                      {/* Kategori Etiketi */}
+                      <View style={styles.categorySmallBadge}>
+                        <Text style={styles.categorySmallBadgeText}>
+                          {listing.category}
+                        </Text>
+                      </View>
                     </View>
 
-                    {/* Favori Kalp Butonu (Tıklanınca favoriden kaldırır) */}
-                    <TouchableOpacity
-                      style={styles.favoriteButton}
-                      activeOpacity={0.7}
-                      onPress={() => toggleFavorite(listing.id)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Favorilerden Çıkar">
-                      <AppIcon name="heart.fill" size={14} color="#EF4444" />
-                    </TouchableOpacity>
-
-                    {/* İkon veya Görsel */}
-                    {listing.imageUrl ? (
-                      <Image
-                        source={{ uri: listing.imageUrl }}
-                        style={styles.cardImage}
-                        contentFit="cover"
-                        accessibilityLabel={listing.title}
-                      />
-                    ) : (
-                      <AppIcon name={listing.icon} size={36} color="#0A2540" />
-                    )}
-
-                    {/* Kategori Etiketi */}
-                    <View style={styles.categorySmallBadge}>
-                      <Text style={styles.categorySmallBadgeText}>
-                        {listing.category}
+                    {/* İçerik */}
+                    <View style={styles.cardContent}>
+                      <Text
+                        style={styles.cardTitle}
+                        numberOfLines={2}
+                        ellipsizeMode="tail">
+                        {listing.title}
                       </Text>
-                    </View>
-                  </View>
 
-                  {/* İçerik */}
-                  <View style={styles.cardContent}>
-                    <Text
-                      style={styles.cardTitle}
-                      numberOfLines={2}
-                      ellipsizeMode="tail">
-                      {listing.title}
-                    </Text>
-
-                    <View style={styles.priceRow}>
-                      <Text style={styles.cardPrice}>{listing.price}</Text>
-                    </View>
-
-                    <View style={styles.cardDivider} />
-
-                    <View style={styles.cardFooter}>
-                      <View style={styles.footerRow}>
-                        <AppIcon name="location" size={11} color="#64748B" />
-                        <Text
-                          style={styles.metaLocation}
-                          numberOfLines={1}>
-                          {listing.location}
-                        </Text>
+                      <View style={styles.priceRow}>
+                        {listing.price ? (
+                          <Text style={styles.cardPrice}>{listing.price}</Text>
+                        ) : listing.duration ? (
+                          <Text style={styles.cardDurationText}>Süre: {listing.duration}</Text>
+                        ) : (
+                          <Text style={styles.cardPrice}>Ödünç</Text>
+                        )}
                       </View>
-                      <View style={styles.footerRow}>
-                        <AppIcon name="user" size={11} color="#64748B" />
-                        <Text
-                          style={styles.metaUser}
-                          numberOfLines={1}>
-                          {listing.userName}
-                        </Text>
+
+                      <View style={styles.cardDivider} />
+
+                      <View style={styles.cardFooter}>
+                        <View style={styles.footerRow}>
+                          <AppIcon name="location" size={11} color="#64748B" />
+                          <Text
+                            style={styles.metaLocation}
+                            numberOfLines={1}>
+                            {listing.location}
+                          </Text>
+                        </View>
+                        <View style={styles.footerRow}>
+                          <AppIcon name="user" size={11} color="#64748B" />
+                          <Text
+                            style={styles.metaUser}
+                            numberOfLines={1}>
+                            {listing.userName}
+                          </Text>
+                        </View>
                       </View>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
         )}
       </ScrollView>
@@ -382,6 +433,25 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.4,
+  },
+  typeBadgeKiralik: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  typeBadgeTextKiralik: {
+    color: '#1D4ED8',
+  },
+  typeBadgeOdunc: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  typeBadgeTextOdunc: {
+    color: '#92400E',
+  },
+  cardDurationText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#D97706',
   },
   favoriteButton: {
     position: 'absolute',

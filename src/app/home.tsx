@@ -19,7 +19,9 @@ import { AppIcon } from '@/components/ui/app-icon';
 import {
   CATEGORIES,
   MOCK_LISTINGS,
+  getFavoriteCount,
   getFavorites,
+  isItemFavorite,
   subscribeFavorites,
   subscribeListings,
   toggleFavorite,
@@ -272,7 +274,7 @@ export default function HomeScreen() {
     router.push('/create-listing');
   };
 
-  const favoriteCount = Object.values(favorites).filter(Boolean).length;
+  const favoriteCount = getFavoriteCount(favorites);
 
   return (
     <View style={styles.screenContainer}>
@@ -620,7 +622,7 @@ export default function HomeScreen() {
             </View>
           ) : (
             sortedListings.map((listing) => {
-              const isFavorite = !!favorites[listing.id];
+              const isFavorite = isItemFavorite(listing, favorites);
 
               return (
                 <TouchableOpacity
@@ -682,13 +684,13 @@ export default function HomeScreen() {
                       <TouchableOpacity
                         style={styles.cardFavoriteButton}
                         activeOpacity={0.7}
-                        onPress={() => toggleFavorite(listing.id)}
+                        onPress={() => toggleFavorite(listing.id, listing.type)}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         accessibilityLabel={isFavorite ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}>
                         <AppIcon
                           name={isFavorite ? 'heart.fill' : 'heart'}
                           size={16}
-                          color={isFavorite ? '#EF4444' : '#94A3B8'}
+                          color="#EF4444"
                         />
                       </TouchableOpacity>
                     </View>

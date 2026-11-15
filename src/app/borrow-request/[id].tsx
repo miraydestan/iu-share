@@ -16,6 +16,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import {
   CURRENT_USER_NAME,
   getFavorites,
+  isItemFavorite,
   getOrCreateConversationForListing,
   MOCK_LISTINGS,
   subscribeFavorites,
@@ -43,7 +44,7 @@ export default function BorrowRequestDetailScreen() {
     return unsubscribe;
   }, []);
 
-  const isFavorite = request ? !!favorites[request.id] : false;
+  const isFavorite = request ? isItemFavorite(request, favorites) : false;
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -121,14 +122,14 @@ export default function BorrowRequestDetailScreen() {
         <Text style={styles.headerTitle}>Talep Detayı</Text>
 
         <TouchableOpacity
-          onPress={() => toggleFavorite(request.id)}
+          onPress={() => request && toggleFavorite(request.id, request.type)}
           style={styles.headerIconButton}
           activeOpacity={0.7}
           accessibilityLabel="Favori">
           <AppIcon
             name={isFavorite ? 'heart.fill' : 'heart'}
             size={18}
-            color={isFavorite ? '#EF4444' : '#64748B'}
+            color="#EF4444"
           />
         </TouchableOpacity>
       </View>

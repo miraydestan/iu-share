@@ -17,7 +17,9 @@ import { AppIcon } from '@/components/ui/app-icon';
 import {
   CATEGORIES,
   MOCK_LISTINGS,
+  getFavoriteCount,
   getFavorites,
+  isItemFavorite,
   subscribeBorrowRequests,
   subscribeFavorites,
   toggleFavorite,
@@ -244,6 +246,8 @@ export default function BorrowRequestsScreen() {
     return 0;
   });
 
+  const favoriteCount = getFavoriteCount(favorites);
+
   const handleCreateRequest = () => {
     router.push('/create-borrow-request');
   };
@@ -266,10 +270,28 @@ export default function BorrowRequestsScreen() {
         keyboardShouldPersistTaps="handled">
         {/* 1. Üst Başlık */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Ödünç</Text>
-          <Text style={styles.headerSubtitle}>
-            İstanbul Üniversitesi kampüs içi yardımlaşma ve paylaşım
-          </Text>
+          <View style={styles.headerLeft}>
+            <Text style={styles.headerTitle}>Ödünç</Text>
+            <Text style={styles.headerSubtitle}>
+              İstanbul Üniversitesi kampüs içi yardımlaşma ve paylaşım
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={() => router.push('/favorites')}
+            activeOpacity={0.7}
+            accessibilityLabel="Favorilerim">
+            <AppIcon
+              name={favoriteCount > 0 ? 'heart.fill' : 'heart'}
+              size={18}
+              color={favoriteCount > 0 ? '#EF4444' : '#64748B'}
+            />
+            {favoriteCount > 0 && (
+              <View style={styles.favoriteBadge}>
+                <Text style={styles.favoriteBadgeText}>{favoriteCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
         </View>
 
         {/* 2. Bilgilendirme Kutusu */}
@@ -512,7 +534,7 @@ export default function BorrowRequestsScreen() {
             </View>
           ) : (
             sortedRequests.map((request) => {
-              const isFavorite = !!favorites[request.id];
+              const isFavorite = isItemFavorite(request, favorites);
 
               return (
                 <TouchableOpacity
@@ -559,7 +581,7 @@ export default function BorrowRequestsScreen() {
                         <TouchableOpacity
                           style={styles.cardFavoriteButton}
                           activeOpacity={0.7}
-                          onPress={() => toggleFavorite(request.id)}
+                          onPress={() => toggleFavorite(request.id, request.type)}
                           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                           accessibilityLabel={
                             isFavorite
@@ -569,7 +591,7 @@ export default function BorrowRequestsScreen() {
                           <AppIcon
                             name={isFavorite ? 'heart.fill' : 'heart'}
                             size={16}
-                            color={isFavorite ? '#EF4444' : '#94A3B8'}
+                            color="#EF4444"
                           />
                         </TouchableOpacity>
                       </View>
@@ -913,6 +935,45 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerLeft: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  headerIconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  favoriteBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+  },
+  favoriteBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
   headerTitle: {
     fontSize: 24,

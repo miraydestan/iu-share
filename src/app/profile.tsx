@@ -16,6 +16,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import {
   CURRENT_USER,
   CURRENT_USER_NAME,
+  getFavoriteCount,
   getFavorites,
   MOCK_LISTINGS,
   subscribeBorrowRequests,
@@ -52,7 +53,7 @@ export default function ProfileScreen() {
   );
 
   // 2. Kullanıcının Favori İlanları
-  const favoriteCount = Object.values(favorites).filter(Boolean).length;
+  const favoriteCount = getFavoriteCount(favorites);
 
   // 3. Kullanıcının Kendi Ödünç Talepleri
   const myBorrowRequests = MOCK_LISTINGS.filter(

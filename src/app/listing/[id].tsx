@@ -18,6 +18,7 @@ import {
   CURRENT_USER_NAME,
   deleteListing,
   getFavorites,
+  isItemFavorite,
   getOrCreateConversationForListing,
   ListingItem,
   MOCK_LISTINGS,
@@ -110,14 +111,14 @@ export default function ListingDetailScreen() {
     );
   }
 
-  const isFavorite = !!favorites[listing.id];
+  const isFavorite = isItemFavorite(listing, favorites);
   const isOwnListing = listing.userName === CURRENT_USER_NAME;
   const isFree = isPriceFree(listing.price);
   const formattedDate = formatListingDate(listing.createdAt);
 
   // Favori butonu tıklama
   const handleFavoriteToggle = () => {
-    toggleFavorite(listing.id);
+    toggleFavorite(listing.id, listing.type);
   };
 
   // Başka bir öğrencinin ilanı için iletişim butonu
@@ -199,7 +200,7 @@ export default function ListingDetailScreen() {
           <AppIcon
             name={isFavorite ? 'heart.fill' : 'heart'}
             size={19}
-            color={isFavorite ? '#EF4444' : '#64748B'}
+            color="#EF4444"
           />
         </TouchableOpacity>
       </View>
