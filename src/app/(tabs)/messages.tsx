@@ -12,15 +12,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import AppTabs from '@/components/app-tabs';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
   ChatConversation,
-  CURRENT_USER_NAME,
   formatMessageTime,
   getConversations,
   subscribeConversations,
-} from '@/constants/mock-data';
+} from '@/constants/messages-data';
 
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
@@ -175,7 +173,7 @@ export default function MessagesScreen() {
           </View>
           <Text style={styles.emptyTitle}>Sonuç bulunamadı</Text>
           <Text style={styles.emptySubtitle}>
-            "{searchQuery}" aramasıyla eşleşen herhangi bir sohbet veya ilan mesajı bulunamadı.
+            &ldquo;{searchQuery}&rdquo; aramasıyla eşleşen herhangi bir sohbet veya ilan mesajı bulunamadı.
           </Text>
           <TouchableOpacity
             style={styles.emptyClearSearchButton}
@@ -200,7 +198,7 @@ export default function MessagesScreen() {
         <TouchableOpacity
           style={styles.emptyExploreButton}
           activeOpacity={0.85}
-          onPress={() => router.push('/home')}>
+          onPress={() => router.navigate('/home')}>
           <AppIcon name="search" size={16} color="#FFFFFF" />
           <Text style={styles.emptyExploreButtonText}>İlanları Keşfet</Text>
         </TouchableOpacity>
@@ -272,9 +270,6 @@ export default function MessagesScreen() {
         ListEmptyComponent={renderEmptyState}
         showsVerticalScrollIndicator={false}
       />
-
-      {/* Alt Navigasyon Çubuğu */}
-      <AppTabs activeTab="messages" />
     </View>
   );
 }

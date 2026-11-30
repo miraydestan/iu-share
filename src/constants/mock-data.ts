@@ -1,39 +1,29 @@
-export type ListingType = 'SATILIK' | 'KIRALIK' | 'ODUNC_TALEBI';
+import type {
+  BorrowRequestStatus,
+  Category,
+  ListingCondition,
+  ListingItem,
+  ListingType,
+  RentalPeriod,
+} from './types';
+import {
+  CURRENT_USER,
+  CURRENT_USER_ID,
+  CURRENT_USER_NAME,
+  isCurrentUser,
+  type UserProfile,
+} from './user';
 
-export type RentalPeriod = 'günlük' | 'haftalık' | 'aylık';
-
-export type ListingCondition = 'Yeni' | 'İkinci el';
-export type BorrowRequestStatus = 'Aktif' | 'Tamamlandı';
-
-export interface ListingItem {
-  id: string;
-  title: string;
-  category: string;
-  type: ListingType;
-  price?: string;
-  rentalPeriod?: RentalPeriod;
-  borrowNotice?: string;
-  location: string;
-  userName: string;
-  userFaculty?: string;
-  duration?: string;
-  icon: string;
-  cardColor: string;
-  condition?: ListingCondition;
-  status?: BorrowRequestStatus;
-  createdAt?: string;
-  imageUrl?: string;
-  viewCount?: number;
-}
-
-export interface Category {
-  id: string;
-  label: string;
-  icon: string;
-}
-
-import { CURRENT_USER, CURRENT_USER_ID, CURRENT_USER_NAME, UserProfile } from './user';
-export { CURRENT_USER, CURRENT_USER_ID, CURRENT_USER_NAME, UserProfile };
+export type {
+  BorrowRequestStatus,
+  Category,
+  ListingCondition,
+  ListingItem,
+  ListingType,
+  RentalPeriod,
+  UserProfile,
+};
+export { CURRENT_USER, CURRENT_USER_ID, CURRENT_USER_NAME, isCurrentUser };
 
 export const CATEGORIES: Category[] = [
   { id: 'all', label: 'Tümü', icon: 'sparkles' },
@@ -54,6 +44,7 @@ export const CATEGORIES: Category[] = [
 export const MOCK_LISTINGS: ListingItem[] = [
   {
     id: '1',
+    ownerId: 'user-ayse',
     viewCount: 142,
     title: 'Calculus Ders Kitabı',
     category: 'Kitap ve Ders Kaynakları',
@@ -70,6 +61,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '2',
+    ownerId: 'user-mehmet',
     viewCount: 89,
     title: 'Kablosuz Mouse',
     category: 'Elektronik',
@@ -86,6 +78,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '3',
+    ownerId: 'user-zeynep',
     viewCount: 215,
     title: 'Kışlık Mont',
     category: 'Giyim ve Aksesuar',
@@ -101,6 +94,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '4',
+    ownerId: 'user-can',
     viewCount: 64,
     title: 'Laptop İhtiyacı',
     category: 'Elektronik',
@@ -117,6 +111,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '5',
+    ownerId: 'user-burak',
     viewCount: 178,
     title: 'Mühendislik Hesap Makinesi',
     category: 'Kırtasiye ve Sanat',
@@ -132,6 +127,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '6',
+    ownerId: 'user-elif',
     viewCount: 92,
     title: 'Final İçin Çizim Masası',
     category: 'Ev, Yurt ve Yaşam',
@@ -148,6 +144,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '7',
+    ownerId: 'user-selin',
     viewCount: 128,
     title: 'Grafik Çizim Tableti',
     category: 'Elektronik',
@@ -166,6 +163,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '8',
+    ownerId: 'user-emre',
     viewCount: 95,
     title: 'Kamp Çadırı (2 Kişilik)',
     category: 'Spor ve Outdoor',
@@ -184,6 +182,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '9',
+    ownerId: 'user-deniz',
     viewCount: 53,
     title: 'Tıbbi Mikroskop Seti',
     category: 'Kitap ve Ders Kaynakları',
@@ -201,13 +200,14 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
   {
     id: '10',
+    ownerId: CURRENT_USER_ID,
     viewCount: 310,
     title: 'Hukuk Fakültesi Çıkmış Sorular & Notlar',
     category: 'Ders Notları ve Çıkmış Sorular',
     type: 'SATILIK',
     price: 'Ücretsiz',
     location: 'Beyazıt',
-    userName: 'Miray D.',
+    userName: CURRENT_USER_NAME,
     userFaculty: 'Hukuk Fakültesi',
     icon: 'book',
     cardColor: '#F8FAFC',
@@ -217,7 +217,7 @@ export const MOCK_LISTINGS: ListingItem[] = [
   },
 ];
 
-// GÃ¶rÃ¼ntÃ¼lenme SayÄ±sÄ± YÃ¶netimi (Ä°lan baÅÄ±na baÄÄ±msÄ±z sayaÃ§)
+// Görüntülenme Sayısı Yönetimi (İlan başına bağımsız sayaç)
 const listingViewCounts: Record<string, number> = {
   '1': 142,
   '2': 89,
@@ -343,13 +343,33 @@ export const subscribeListings = (listener: () => void) => {
 
 export const deleteListing = (id: string): boolean => {
   const index = MOCK_LISTINGS.findIndex((item) => String(item.id) === String(id));
-  if (index !== -1) {
-    MOCK_LISTINGS.splice(index, 1);
-    listingListeners.forEach((listener) => listener());
-    borrowRequestListeners.forEach((listener) => listener());
-    return true;
+  if (index === -1) {
+    return false;
   }
-  return false;
+
+  const existingItem = MOCK_LISTINGS[index];
+
+  // Sahiplik kontrolü: Sadece ilanın sahibi silebilir
+  if (!isCurrentUser(existingItem.ownerId)) {
+    return false;
+  }
+
+  MOCK_LISTINGS.splice(index, 1);
+
+  const favKey = getFavoriteKey(existingItem.id, existingItem.type);
+  if (currentFavorites[favKey] || currentFavorites[existingItem.id]) {
+    const nextFavorites = { ...currentFavorites };
+    delete nextFavorites[favKey];
+    delete nextFavorites[existingItem.id];
+    currentFavorites = nextFavorites;
+    favoriteListeners.forEach((listener) => listener());
+  }
+
+  delete listingViewCounts[String(existingItem.id)];
+
+  listingListeners.forEach((listener) => listener());
+  borrowRequestListeners.forEach((listener) => listener());
+  return true;
 };
 
 export const addBorrowRequest = (newRequest: {
@@ -358,12 +378,15 @@ export const addBorrowRequest = (newRequest: {
   borrowNotice: string;
   duration: string;
   location: string;
+  ownerId?: string;
   userName?: string;
+  userFaculty?: string;
   icon?: string;
   status?: BorrowRequestStatus;
 }) => {
   const item: ListingItem = {
     id: String(Date.now()),
+    ownerId: newRequest.ownerId || CURRENT_USER_ID,
     title: newRequest.title,
     category: newRequest.category,
     type: 'ODUNC_TALEBI',
@@ -371,7 +394,7 @@ export const addBorrowRequest = (newRequest: {
     duration: newRequest.duration,
     location: newRequest.location,
     userName: newRequest.userName || CURRENT_USER_NAME,
-    userFaculty: 'İÜ Öğrencisi',
+    userFaculty: newRequest.userFaculty || CURRENT_USER.faculty,
     icon: newRequest.icon || 'package',
     cardColor: '#F8FAFC',
     status: newRequest.status || 'Aktif',
@@ -394,6 +417,7 @@ export const addListing = (newListing: {
   borrowNotice?: string;
   location: string;
   condition?: ListingCondition;
+  ownerId?: string;
   userName?: string;
   userFaculty?: string;
   icon?: string;
@@ -402,6 +426,7 @@ export const addListing = (newListing: {
 }): ListingItem => {
   const item: ListingItem = {
     id: String(Date.now()),
+    ownerId: newListing.ownerId || CURRENT_USER_ID,
     title: newListing.title,
     category: newListing.category,
     type: newListing.type,
@@ -411,7 +436,7 @@ export const addListing = (newListing: {
     borrowNotice: newListing.borrowNotice,
     location: newListing.location,
     userName: newListing.userName || CURRENT_USER_NAME,
-    userFaculty: newListing.userFaculty || 'İÜ Öğrencisi',
+    userFaculty: newListing.userFaculty || CURRENT_USER.faculty,
     icon: newListing.icon || 'package',
     cardColor: newListing.cardColor || '#F8FAFC',
     condition: newListing.condition || 'İkinci el',
@@ -449,7 +474,7 @@ export const updateListing = (
   const existingItem = MOCK_LISTINGS[index];
 
   // Sahiplik kontrolü: Sadece ilanın sahibi güncelleyebilir
-  if (existingItem.userName !== CURRENT_USER_NAME) {
+  if (!isCurrentUser(existingItem.ownerId)) {
     return null;
   }
 
@@ -474,6 +499,4 @@ export const updateListing = (
   listingListeners.forEach((listener) => listener());
   return updatedItem;
 };
-
-export * from './messages-data';
 

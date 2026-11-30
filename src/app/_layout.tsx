@@ -13,14 +13,10 @@ export default function RootLayout() {
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="home" />
-        <Stack.Screen name="explore" />
-        <Stack.Screen name="borrow-requests" />
+        <Stack.Screen name="(tabs)" />
         <Stack.Screen name="create-borrow-request" />
         <Stack.Screen name="create-listing" />
         <Stack.Screen name="favorites" />
-        <Stack.Screen name="messages" />
-        <Stack.Screen name="profile" />
         <Stack.Screen
           name="chat/[id]"
           options={{

@@ -116,7 +116,7 @@ export default function FavoritesScreen() {
             <TouchableOpacity
               style={styles.exploreButton}
               activeOpacity={0.85}
-              onPress={() => router.push('/home')}>
+              onPress={() => router.navigate('/home')}>
               <Text style={styles.exploreButtonText}>İlanları Keşfet</Text>
             </TouchableOpacity>
           </View>

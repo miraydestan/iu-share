@@ -24,12 +24,12 @@ import {
   formatMessageTime,
   getConversationById,
   getMessages,
-  MOCK_LISTINGS,
   markConversationAsRead,
   sendMessage,
   subscribeMessages,
-} from '@/constants/mock-data';
-import { CURRENT_USER_ID, CURRENT_USER_NAME } from '@/constants/user';
+} from '@/constants/messages-data';
+import { MOCK_LISTINGS } from '@/constants/mock-data';
+import { CURRENT_USER_ID, CURRENT_USER_NAME, isCurrentUser } from '@/constants/user';
 
 export default function ChatDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
@@ -39,22 +39,19 @@ export default function ChatDetailScreen() {
   const conversationId = Array.isArray(id) ? id[0] : id;
   const conversation = conversationId ? getConversationById(conversationId) : undefined;
 
-  const [messages, setMessages] = useState<ChatMessage[]>(
-    conversationId ? getMessages(conversationId) : []
-  );
+  const [, setMessagesVersion] = useState(0);
+  const messages = conversationId ? getMessages(conversationId) : [];
   const [inputText, setInputText] = useState('');
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
 
-  // Sayfa açıldığında okundu yap ve dinleyicileri bağla
+  // Sayfa açıldığında dinleyiciyi bağla ve sohbeti okundu işaretle
   useEffect(() => {
     if (!conversationId) return;
 
-    markConversationAsRead(conversationId);
-    setMessages(getMessages(conversationId));
-
     const unsubscribe = subscribeMessages(conversationId, () => {
-      setMessages(getMessages(conversationId));
+      setMessagesVersion((v) => v + 1);
     });
+    markConversationAsRead(conversationId);
 
     return () => {
       unsubscribe();
@@ -162,11 +159,7 @@ export default function ChatDetailScreen() {
   const handleMessageLongPress = (item: ChatMessage) => {
     if (!conversationId) return;
 
-    const isMe =
-      item.senderId === CURRENT_USER_ID ||
-      item.senderId === 'user-miray' ||
-      item.senderName === CURRENT_USER_NAME ||
-      item.senderName === 'Miray D.';
+    const isMe = isCurrentUser(item.senderId);
 
     const menuOptions: { text: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void }[] = [];
 
@@ -212,11 +205,7 @@ export default function ChatDetailScreen() {
 
   const renderMessageItem = ({ item }: { item: ChatMessage }) => {
     // Mevcut kullanıcı kontrolü: senderId veya senderName eşleşmesi
-    const isMe =
-      item.senderId === CURRENT_USER_ID ||
-      item.senderId === 'user-miray' ||
-      item.senderName === CURRENT_USER_NAME ||
-      item.senderName === 'Miray D.';
+    const isMe = isCurrentUser(item.senderId);
     const timeFormatted = formatMessageTime(item.createdAt);
 
     // Yanıtlanan mesajı bul (silinmiş olabilir)
@@ -495,7 +484,7 @@ export default function ChatDetailScreen() {
             </View>
             <Text style={styles.emptyMessagesTitle}>Sohbet Başladı</Text>
             <Text style={styles.emptyMessagesSubtext}>
-              {conversation.otherUserName} ile "{conversation.listingTitle || 'ilan'}" hakkında
+              {conversation.otherUserName} ile &ldquo;{conversation.listingTitle || 'ilan'}&rdquo; hakkında
               görüşmeye ilk mesajınızı yazarak başlayabilirsiniz.
             </Text>
           </View>
@@ -516,7 +505,7 @@ export default function ChatDetailScreen() {
               <View style={styles.replyPreviewHeader}>
                 <AppIcon name="reply" size={12} color="#0A2540" />
                 <Text style={styles.replyPreviewSender} numberOfLines={1}>
-                  {replyingTo.senderName === CURRENT_USER_NAME || replyingTo.senderId === CURRENT_USER_ID
+                  {isCurrentUser(replyingTo.senderId)
                     ? 'Kendinize yanıt veriyorsunuz'
                     : `${replyingTo.senderName} adlı kullanıcıya yanıt`}
                 </Text>

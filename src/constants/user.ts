@@ -22,3 +22,6 @@ export const CURRENT_USER: UserProfile = {
   isVerifiedStudent: true,
   roleLabel: 'Öğrenci hesabı',
 };
+
+export const isCurrentUser = (userId?: string | null): boolean =>
+  Boolean(userId && userId === CURRENT_USER_ID);

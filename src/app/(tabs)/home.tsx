@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import AppTabs from '@/components/app-tabs';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
   CATEGORIES,
@@ -26,6 +25,7 @@ import {
   subscribeListings,
   toggleFavorite,
 } from '@/constants/mock-data';
+import { CURRENT_USER } from '@/constants/user';
 
 type ListingTypeTab = 'SATILIK' | 'KIRALIK';
 export type PriceTypeFilter = 'Tümü' | 'Ücretli' | 'Ücretsiz';
@@ -270,11 +270,8 @@ export default function HomeScreen() {
     Alert.alert('Bildirimler', 'Henüz yeni bir bildiriminiz yok.');
   };
 
-  const handleCreateListing = () => {
-    router.push('/create-listing');
-  };
-
   const favoriteCount = getFavoriteCount(favorites);
+  const firstName = CURRENT_USER.name.split(' ')[0] || CURRENT_USER.name;
 
   return (
     <View style={styles.screenContainer}>
@@ -337,7 +334,7 @@ export default function HomeScreen() {
 
         {/* 2. Karşılama Alanı */}
         <View style={styles.welcomeSection}>
-          <Text style={styles.welcomeGreeting}>Merhaba, Miray! </Text>
+          <Text style={styles.welcomeGreeting}>Merhaba, {firstName}! </Text>
           <Text style={styles.welcomeSubtext}>
             Bugün kampüste neler arıyorsun?
           </Text>
@@ -752,10 +749,7 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* 7. Sabit Alt Navigation (AppTabs bileşeni) */}
-      <AppTabs activeTab="home" onCreateListing={handleCreateListing} />
-
-      {/* 8. Filtreleme Modalı / Paneli */}
+      {/* 7. Filtreleme Modalı / Paneli */}
       <Modal
         visible={isFilterModalOpen}
         animationType="slide"

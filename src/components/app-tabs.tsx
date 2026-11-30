@@ -1,64 +1,48 @@
 import { router } from 'expo-router';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { getConversations, subscribeConversations } from '@/constants/messages-data';
 
-export type BottomTabKey = 'home' | 'borrow' | 'create' | 'messages' | 'profile' | 'explore';
+type TabRouteName = 'home' | 'borrow-requests' | 'messages' | 'profile';
 
-export interface AppTabsProps {
-  activeTab?: BottomTabKey;
-  onCreateListing?: () => void;
-}
+export default function AppTabs({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const [hasUnreadMessages, setHasUnreadMessages] = useState(() =>
+    getConversations().some((conv) => conv.unreadCount > 0)
+  );
 
-export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabsProps) {
-  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    const unsubscribe = subscribeConversations(() => {
+      setHasUnreadMessages(getConversations().some((conv) => conv.unreadCount > 0));
+    });
+    return unsubscribe;
+  }, []);
 
-  const handleTabPress = (tab: BottomTabKey) => {
-    if (tab === 'home') {
-      if (activeTab !== 'home') {
-        router.push('/home');
-      }
-      return;
-    }
+  const activeRouteName = state.routes[state.index]?.name as TabRouteName | undefined;
 
-    if (tab === 'borrow') {
-      if (activeTab !== 'borrow') {
-        router.push('/borrow-requests');
-      }
-      return;
-    }
+  const handleTabPress = (routeName: TabRouteName) => {
+    const targetRoute = state.routes.find((route) => route.name === routeName);
+    if (!targetRoute) return;
 
-    if (tab === 'explore') {
-      if (activeTab !== 'borrow') {
-        router.push('/borrow-requests');
-      }
-      return;
-    }
+    const isFocused = activeRouteName === routeName;
+    const event = emitter.emit({
+      type: 'tabPress',
+      target: targetRoute.key,
+      canPreventDefault: true,
+    });
 
-    if (tab === 'create') {
-      if (onCreateListing) {
-        onCreateListing();
-      } else {
-        router.push('/create-listing');
-      }
-      return;
-    }
-
-    if (tab === 'messages') {
-      if (activeTab !== 'messages') {
-        router.push('/messages');
-      }
-      return;
-    }
-
-    if (tab === 'profile') {
-      if (activeTab !== 'profile') {
-        router.push('/profile');
-      }
-      return;
+    if (!isFocused && !event.defaultPrevented) {
+      navigateToTab(targetRoute.key);
     }
   };
+
+  const handleCreateListing = () => {
+    router.push('/create-listing');
+  };
+
+  const isWeb = Platform.OS === 'web';
 
   return (
     <View
@@ -66,70 +50,70 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
         styles.bottomNavContainer,
         { paddingBottom: Math.max(insets.bottom, 12) },
       ]}>
-      <View style={styles.bottomNavInner}>
+      <View style={[styles.bottomNavInner, isWeb && styles.bottomNavInnerWeb]}>
         {/* 1. Ana Sayfa */}
         <TouchableOpacity
-          style={styles.navItem}
+          style={[styles.navItem, isWeb && styles.webPointer]}
           activeOpacity={0.7}
           onPress={() => handleTabPress('home')}
           accessibilityLabel="Ana Sayfa"
           accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'home' }}>
+          accessibilityState={{ selected: activeRouteName === 'home' }}>
           <View
             style={[
               styles.navIconWrapper,
-              activeTab === 'home' && styles.navIconWrapperActive,
+              activeRouteName === 'home' && styles.navIconWrapperActive,
             ]}>
             <AppIcon
               name="home"
               size={20}
-              color={activeTab === 'home' ? '#091526' : '#64748B'}
+              color={activeRouteName === 'home' ? '#091526' : '#64748B'}
             />
           </View>
           <Text
             style={[
               styles.navLabel,
-              activeTab === 'home' && styles.navLabelActive,
+              activeRouteName === 'home' && styles.navLabelActive,
             ]}>
             Ana Sayfa
           </Text>
-          {activeTab === 'home' && <View style={styles.navActiveDot} />}
+          {activeRouteName === 'home' && <View style={styles.navActiveDot} />}
         </TouchableOpacity>
 
         {/* 2. Ödünç */}
         <TouchableOpacity
-          style={styles.navItem}
+          style={[styles.navItem, isWeb && styles.webPointer]}
           activeOpacity={0.7}
-          onPress={() => handleTabPress('borrow')}
+          onPress={() => handleTabPress('borrow-requests')}
           accessibilityLabel="Ödünç"
           accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'borrow' }}>
+          accessibilityState={{ selected: activeRouteName === 'borrow-requests' }}>
           <View
             style={[
               styles.navIconWrapper,
-              activeTab === 'borrow' && styles.navIconWrapperActive,
+              activeRouteName === 'borrow-requests' && styles.navIconWrapperActive,
             ]}>
             <AppIcon
               name="handshake"
               size={20}
-              color={activeTab === 'borrow' ? '#091526' : '#64748B'}
+              color={activeRouteName === 'borrow-requests' ? '#091526' : '#64748B'}
             />
           </View>
           <Text
             style={[
               styles.navLabel,
-              activeTab === 'borrow' && styles.navLabelActive,
+              activeRouteName === 'borrow-requests' && styles.navLabelActive,
             ]}>
             Ödünç
           </Text>
-          {activeTab === 'borrow' && <View style={styles.navActiveDot} />}
+          {activeRouteName === 'borrow-requests' && <View style={styles.navActiveDot} />}
         </TouchableOpacity>
 
         {/* 3. İlan Ver (Merkez Vurgulu Buton) */}
         <TouchableOpacity
-          style={styles.navCenterItem}
+          style={[styles.navCenterItem, isWeb && styles.webPointer]}
           activeOpacity={0.85}
-          onPress={() => handleTabPress('create')}
+          onPress={handleCreateListing}
           accessibilityLabel="İlan Ver"
           accessibilityRole="button">
           <View style={styles.navCenterButton}>
@@ -140,61 +124,61 @@ export default function AppTabs({ activeTab = 'home', onCreateListing }: AppTabs
 
         {/* 4. Mesajlar */}
         <TouchableOpacity
-          style={styles.navItem}
+          style={[styles.navItem, isWeb && styles.webPointer]}
           activeOpacity={0.7}
           onPress={() => handleTabPress('messages')}
           accessibilityLabel="Mesajlar"
           accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'messages' }}>
+          accessibilityState={{ selected: activeRouteName === 'messages' }}>
           <View
             style={[
               styles.navIconWrapper,
-              activeTab === 'messages' && styles.navIconWrapperActive,
+              activeRouteName === 'messages' && styles.navIconWrapperActive,
             ]}>
             <AppIcon
               name="chat"
               size={20}
-              color={activeTab === 'messages' ? '#091526' : '#64748B'}
+              color={activeRouteName === 'messages' ? '#091526' : '#64748B'}
             />
-            <View style={styles.navBadgeDot} />
+            {hasUnreadMessages && <View style={styles.navBadgeDot} />}
           </View>
           <Text
             style={[
               styles.navLabel,
-              activeTab === 'messages' && styles.navLabelActive,
+              activeRouteName === 'messages' && styles.navLabelActive,
             ]}>
             Mesajlar
           </Text>
-          {activeTab === 'messages' && <View style={styles.navActiveDot} />}
+          {activeRouteName === 'messages' && <View style={styles.navActiveDot} />}
         </TouchableOpacity>
 
         {/* 5. Profil */}
         <TouchableOpacity
-          style={styles.navItem}
+          style={[styles.navItem, isWeb && styles.webPointer]}
           activeOpacity={0.7}
           onPress={() => handleTabPress('profile')}
           accessibilityLabel="Profil"
           accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'profile' }}>
+          accessibilityState={{ selected: activeRouteName === 'profile' }}>
           <View
             style={[
               styles.navIconWrapper,
-              activeTab === 'profile' && styles.navIconWrapperActive,
+              activeRouteName === 'profile' && styles.navIconWrapperActive,
             ]}>
             <AppIcon
               name="user"
               size={20}
-              color={activeTab === 'profile' ? '#091526' : '#64748B'}
+              color={activeRouteName === 'profile' ? '#091526' : '#64748B'}
             />
           </View>
           <Text
             style={[
               styles.navLabel,
-              activeTab === 'profile' && styles.navLabelActive,
+              activeRouteName === 'profile' && styles.navLabelActive,
             ]}>
             Profil
           </Text>
-          {activeTab === 'profile' && <View style={styles.navActiveDot} />}
+          {activeRouteName === 'profile' && <View style={styles.navActiveDot} />}
         </TouchableOpacity>
       </View>
     </View>
@@ -222,6 +206,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 8,
     paddingHorizontal: 8,
+  },
+  bottomNavInnerWeb: {
+    maxWidth: 768,
+    alignSelf: 'center',
+    width: '100%',
+  },
+  webPointer: {
+    cursor: 'pointer',
   },
   navItem: {
     flex: 1,

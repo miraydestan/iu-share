@@ -13,15 +13,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { getOrCreateConversationForListing } from '@/constants/messages-data';
 import {
-  CURRENT_USER_NAME,
   getFavorites,
   isItemFavorite,
-  getOrCreateConversationForListing,
   MOCK_LISTINGS,
   subscribeFavorites,
   toggleFavorite,
 } from '@/constants/mock-data';
+import { isCurrentUser } from '@/constants/user';
 
 export default function BorrowRequestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
@@ -77,7 +77,7 @@ export default function BorrowRequestDetailScreen() {
     );
   }
 
-  const isOwnRequest = request?.userName === CURRENT_USER_NAME;
+  const isOwnRequest = isCurrentUser(request.ownerId);
 
   const handleContactPress = () => {
     if (!request) return;

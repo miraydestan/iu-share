@@ -11,11 +11,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import AppTabs from '@/components/app-tabs';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
-  CURRENT_USER,
-  CURRENT_USER_NAME,
   getFavoriteCount,
   getFavorites,
   MOCK_LISTINGS,
@@ -23,6 +20,7 @@ import {
   subscribeFavorites,
   subscribeListings,
 } from '@/constants/mock-data';
+import { CURRENT_USER, isCurrentUser } from '@/constants/user';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -49,7 +47,7 @@ export default function ProfileScreen() {
 
   // 1. Kullanıcının Kendi İlanları (SATILIK veya KIRALIK)
   const myListings = MOCK_LISTINGS.filter(
-    (item) => item.userName === CURRENT_USER_NAME && item.type !== 'ODUNC_TALEBI'
+    (item) => isCurrentUser(item.ownerId) && item.type !== 'ODUNC_TALEBI'
   );
 
   // 2. Kullanıcının Favori İlanları
@@ -57,7 +55,7 @@ export default function ProfileScreen() {
 
   // 3. Kullanıcının Kendi Ödünç Talepleri
   const myBorrowRequests = MOCK_LISTINGS.filter(
-    (item) => item.userName === CURRENT_USER_NAME && item.type === 'ODUNC_TALEBI'
+    (item) => isCurrentUser(item.ownerId) && item.type === 'ODUNC_TALEBI'
   );
 
   // İki harfli avatar baş harfleri
@@ -169,7 +167,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={styles.statCard}
               activeOpacity={0.75}
-              onPress={() => router.push('/home')}
+              onPress={() => router.navigate('/home')}
               accessibilityLabel="İlanlarım">
               <View style={styles.statIconCircle}>
                 <AppIcon name="package" size={18} color="#4F46E5" />
@@ -195,7 +193,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={styles.statCard}
               activeOpacity={0.75}
-              onPress={() => router.push('/borrow-requests')}
+              onPress={() => router.navigate('/borrow-requests')}
               accessibilityLabel="Ödünç Taleplerim">
               <View style={styles.statIconCircle}>
                 <AppIcon name="handshake" size={18} color="#4F46E5" />
@@ -216,7 +214,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={styles.menuRow}
               activeOpacity={0.7}
-              onPress={() => router.push('/home')}
+              onPress={() => router.navigate('/home')}
               accessibilityLabel="İlanlarım">
               <View style={styles.menuIconContainer}>
                 <AppIcon name="package" size={17} color="#4F46E5" />
@@ -252,7 +250,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={styles.menuRow}
               activeOpacity={0.7}
-              onPress={() => router.push('/borrow-requests')}
+              onPress={() => router.navigate('/borrow-requests')}
               accessibilityLabel="Ödünç Taleplerim">
               <View style={styles.menuIconContainer}>
                 <AppIcon name="handshake" size={17} color="#4F46E5" />
@@ -355,9 +353,6 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
-
-      {/* Alt Navigasyon Çubuğu */}
-      <AppTabs activeTab="profile" />
     </View>
   );
 }

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Modal,
   ScrollView,
@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import AppTabs from '@/components/app-tabs';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
   CATEGORIES,
@@ -910,9 +909,6 @@ export default function BorrowRequestsScreen() {
           </View>
         </View>
       </Modal>
-
-      {/* 8. Sabit Alt Navigation (AppTabs bileşeni) */}
-      <AppTabs activeTab="borrow" />
     </View>
   );
 }

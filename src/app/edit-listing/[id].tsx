@@ -20,12 +20,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
   CATEGORIES,
-  CURRENT_USER_NAME,
   ListingCondition,
   MOCK_LISTINGS,
   RentalPeriod,
   updateListing,
 } from '@/constants/mock-data';
+import { isCurrentUser } from '@/constants/user';
 
 const FORM_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all');
 
@@ -139,8 +139,8 @@ export default function EditListingScreen() {
     );
   }
 
-  // Sahiplik kontrolü: Sadece ilanı oluşturan kullanıcı düzenleyebilir
-  const isOwnListing = listing.userName === CURRENT_USER_NAME;
+  // Sahiplik kontrolü: Sadece ilanı oluşturan kullanıcı düzenleyebilir (ID bazlı)
+  const isOwnListing = isCurrentUser(listing.ownerId);
   if (!isOwnListing) {
     return (
       <SafeAreaView style={styles.centerContainer}>
@@ -155,7 +155,13 @@ export default function EditListingScreen() {
           </Text>
           <TouchableOpacity
             style={styles.backToHomeButton}
-            onPress={() => router.back()}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/home');
+              }
+            }}
             activeOpacity={0.8}
             accessibilityLabel="Geri Dön">
             <AppIcon name="arrow.left" size={16} color="#0A2540" />
