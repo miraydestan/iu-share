@@ -1,7 +1,5 @@
-import { ListingItem, ListingType, MOCK_LISTINGS } from './mock-data';
-import { CURRENT_USER_ID, CURRENT_USER_NAME } from './user';
-
-export { CURRENT_USER_ID, CURRENT_USER_NAME };
+import type { ListingItem, ListingType } from './types';
+import { CURRENT_USER_ID, CURRENT_USER_NAME, isCurrentUser } from './user';
 
 export type MessageDeliveryStatus = 'sent' | 'read';
 
@@ -27,6 +25,7 @@ export interface ChatConversation {
   listingId: string;
   listingTitle: string;
   listingType: ListingType; // 'SATILIK' | 'KIRALIK' | 'ODUNC_TALEBI'
+  listingOwnerId: string; // İlanın veya ödünç talebinin asıl sahibinin ID'si
   listingOwnerName: string; // İlanın veya ödünç talebinin asıl sahibi
   listingPrice?: string; // SATILIK veya KIRALIK ilanlar için
   listingDuration?: string; // ODUNC_TALEBI veya KIRALIK ilanlar için
@@ -49,6 +48,7 @@ let MOCK_CONVERSATIONS: ChatConversation[] = [
     listingId: '1',
     listingTitle: 'Calculus Ders Kitabı',
     listingType: 'SATILIK',
+    listingOwnerId: 'user-ayse',
     listingOwnerName: 'Ayşe K.',
     listingPrice: '150 TL',
     listingCategory: 'Kitap ve Ders Kaynakları',
@@ -66,6 +66,7 @@ let MOCK_CONVERSATIONS: ChatConversation[] = [
     listingId: '7',
     listingTitle: 'Grafik Çizim Tableti',
     listingType: 'KIRALIK',
+    listingOwnerId: 'user-selin',
     listingOwnerName: 'Selin Y.',
     listingPrice: '80 TL / gün',
     listingDuration: 'Günlük veya haftalık',
@@ -84,6 +85,7 @@ let MOCK_CONVERSATIONS: ChatConversation[] = [
     listingId: '4',
     listingTitle: 'Laptop İhtiyacı',
     listingType: 'ODUNC_TALEBI',
+    listingOwnerId: 'user-can',
     listingOwnerName: 'Can E.',
     listingDuration: '2 gün',
     listingCategory: 'Elektronik',
@@ -101,6 +103,7 @@ let MOCK_CONVERSATIONS: ChatConversation[] = [
     listingId: '10',
     listingTitle: 'Hukuk Fakültesi Çıkmış Sorular & Notlar',
     listingType: 'SATILIK',
+    listingOwnerId: CURRENT_USER_ID,
     listingOwnerName: CURRENT_USER_NAME,
     listingPrice: 'Ücretsiz',
     listingCategory: 'Ders Notları ve Çıkmış Sorular',
@@ -425,11 +428,7 @@ export function deleteMessage(conversationId: string, messageId: string): boolea
   const targetMessage = messages[msgIndex];
 
   // Güvenlik kontrolü: Yalnızca mevcut kullanıcının mesajı silinebilir
-  const isMine =
-    targetMessage.senderId === CURRENT_USER_ID ||
-    targetMessage.senderId === 'user-miray' ||
-    targetMessage.senderName === CURRENT_USER_NAME ||
-    targetMessage.senderName === 'Miray D.';
+  const isMine = isCurrentUser(targetMessage.senderId);
 
   if (!isMine) {
     return false;
@@ -467,17 +466,17 @@ export function deleteMessage(conversationId: string, messageId: string): boolea
 export function getOrCreateConversationForListing(
   item: ListingItem
 ): { conversation: ChatConversation | null; error?: string } {
-  // 1. Kendi ilanına/talebine mesaj gönderme kontrolü
-  if (item.userName === CURRENT_USER_NAME) {
+  // 1. Kendi ilanına/talebine mesaj gönderme kontrolü (ID bazlı)
+  if (isCurrentUser(item.ownerId)) {
     return {
       conversation: null,
       error: 'Kendi ilanınıza veya talebinize mesaj gönderemezsiniz.',
     };
   }
 
-  // 2. Mevcut konuşma var mı kontrol et (Aynı içerik ID'si ve aynı ilan sahibi)
+  // 2. Mevcut konuşma var mı kontrol et (Aynı içerik ID'si ve aynı ilan sahibi ID'si)
   const existingConv = MOCK_CONVERSATIONS.find(
-    (c) => c.listingId === String(item.id) && c.otherUserName === item.userName
+    (c) => c.listingId === String(item.id) && c.otherUserId === item.ownerId
   );
 
   if (existingConv) {
@@ -486,7 +485,7 @@ export function getOrCreateConversationForListing(
 
   // 3. Yeni konuşma oluştur
   const newId = 'conv-' + Date.now();
-  const otherUserId = 'user-' + item.userName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const otherUserId = item.ownerId;
 
   const newConv: ChatConversation = {
     id: newId,
@@ -496,6 +495,7 @@ export function getOrCreateConversationForListing(
     listingId: String(item.id),
     listingTitle: item.title,
     listingType: item.type, // 'SATILIK' | 'KIRALIK' | 'ODUNC_TALEBI'
+    listingOwnerId: item.ownerId,
     listingOwnerName: item.userName,
     listingPrice: item.type === 'ODUNC_TALEBI' ? undefined : item.price,
     listingDuration: item.duration || (item.rentalPeriod ? `Periyot: ${item.rentalPeriod}` : undefined),

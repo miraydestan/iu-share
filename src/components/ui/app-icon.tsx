@@ -1,17 +1,19 @@
 import { MaterialSymbols_400Regular_Filled } from '@expo-google-fonts/material-symbols/400Regular_Filled';
 import { loadAsync } from 'expo-font';
 import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
-import type { StyleProp, ViewStyle } from 'react-native';
+import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 
 const FILLED_WEIGHT = {
   name: 'MaterialSymbols_400Regular_Filled',
   font: MaterialSymbols_400Regular_Filled,
 };
 
-// Preload filled symbol font so filled symbols render immediately
-loadAsync({
-  [FILLED_WEIGHT.name]: FILLED_WEIGHT.font,
-}).catch(() => {});
+// Preload filled symbol font on client runtimes (skip during web static SSR)
+if (Platform.OS !== 'web' || typeof window !== 'undefined') {
+  loadAsync({
+    [FILLED_WEIGHT.name]: FILLED_WEIGHT.font,
+  }).catch(() => {});
+}
 
 export type AppIconName =
   | 'tag'

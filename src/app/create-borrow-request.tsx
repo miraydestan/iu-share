@@ -54,7 +54,6 @@ export default function CreateBorrowRequestScreen() {
       borrowNotice: description.trim(),
       duration: duration.trim(),
       location: location.trim() || 'Beyazıt',
-      userName: 'Miray D.',
       icon: catObj?.icon || 'package',
     });
 
@@ -64,14 +63,24 @@ export default function CreateBorrowRequestScreen() {
       [
         {
           text: 'Talepleri Gör',
-          onPress: () => router.replace('/borrow-requests'),
+          onPress: () => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/borrow-requests');
+            }
+          },
         },
       ]
     );
   };
 
   const handleBack = () => {
-    router.replace('/home');
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/borrow-requests');
+    }
   };
 
   return (

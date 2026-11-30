@@ -23,7 +23,7 @@ export default function LoginScreen() {
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
 
   const handleLogin = () => {
-    router.push('/home');
+    router.replace('/home');
   };
 
   return (

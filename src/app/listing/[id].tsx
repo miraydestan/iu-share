@@ -15,20 +15,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Eye } from 'lucide-react-native';
 import { AppIcon } from '@/components/ui/app-icon';
+import { getOrCreateConversationForListing } from '@/constants/messages-data';
 import {
-  CURRENT_USER_NAME,
   deleteListing,
   getFavorites,
   getListingViewCount,
   incrementListingViewCount,
   isItemFavorite,
-  getOrCreateConversationForListing,
   ListingItem,
   MOCK_LISTINGS,
   subscribeFavorites,
   subscribeListings,
   toggleFavorite,
 } from '@/constants/mock-data';
+import { isCurrentUser } from '@/constants/user';
 
 // Tarih biçimlendirme yardımcısı (Yalnızca geçerli veri varsa)
 function formatListingDate(dateStr?: string): string | null {
@@ -130,7 +130,7 @@ export default function ListingDetailScreen() {
   }
 
   const isFavorite = isItemFavorite(listing, favorites);
-  const isOwnListing = listing.userName === CURRENT_USER_NAME;
+  const isOwnListing = isCurrentUser(listing.ownerId);
   const isFree = isPriceFree(listing.price);
   const formattedDate = formatListingDate(listing.createdAt);
 
@@ -172,7 +172,11 @@ export default function ListingDetailScreen() {
           text: 'Evet, Kaldır',
           style: 'destructive',
           onPress: () => {
-            deleteListing(listing.id);
+            const deleted = deleteListing(listing.id);
+            if (!deleted) {
+              Alert.alert('Hata', 'Bu ilanı silme yetkiniz bulunmamaktadır.');
+              return;
+            }
             Alert.alert('İlan Silindi', 'İlanınız başarıyla yayından kaldırıldı.');
             handleBack();
           },
