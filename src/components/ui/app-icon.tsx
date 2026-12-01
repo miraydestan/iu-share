@@ -48,7 +48,9 @@ export type AppIconName =
   | 'check'
   | 'shield'
   | 'logout'
-  | 'sliders';
+  | 'sliders'
+  | 'edit'
+  | 'trash';
 
 interface IconConfig {
   ios: SFSymbol;
@@ -90,6 +92,8 @@ const ICON_MAPPING: Record<AppIconName, IconConfig> = {
   shield: { ios: 'shield', android: 'shield', web: 'shield' },
   logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
   sliders: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
+  edit: { ios: 'pencil', android: 'edit', web: 'edit' },
+  trash: { ios: 'trash', android: 'delete', web: 'delete' },
 };
 
 interface AppIconProps {

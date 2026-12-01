@@ -1,10 +1,12 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { Eye } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
-  SafeAreaView,
+  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,87 +15,94 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Eye } from 'lucide-react-native';
 import { AppIcon } from '@/components/ui/app-icon';
-import { getOrCreateConversationForListing } from '@/constants/messages-data';
+import { useAuth } from '@/context/auth-context';
+import { useFavorites } from '@/context/favorites-context';
+import { ApiError, getErrorMessage } from '@/services/api-error';
 import {
-  deleteListing,
-  getFavorites,
-  getListingViewCount,
-  incrementListingViewCount,
-  isItemFavorite,
-  ListingItem,
-  MOCK_LISTINGS,
-  subscribeFavorites,
-  subscribeListings,
-  toggleFavorite,
-} from '@/constants/mock-data';
-import { isCurrentUser } from '@/constants/user';
+  formatListingPrice,
+  formatTurkishDate,
+  getCategoryIcon,
+  getCategoryLabel,
+  getInitials,
+  getRentalPeriodLabel,
+  LISTING_CONDITION_LABELS,
+  LISTING_TYPE_LABELS,
+} from '@/services/listing-mapper';
+import { listingService } from '@/services/listing-service';
+import { listingsRefreshBus } from '@/services/listings-refresh-bus';
+import type { ListingDetailDto } from '@/types/api';
 
-// Tarih biçimlendirme yardımcısı (Yalnızca geçerli veri varsa)
-function formatListingDate(dateStr?: string): string | null {
-  if (!dateStr) return null;
-  try {
-    const date = new Date(dateStr);
-    if (isNaN(date.getTime())) return null;
-    return date.toLocaleDateString('tr-TR', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return null;
-  }
-}
-
-// Ücretsiz ilan kontrolü
-function isPriceFree(priceStr?: string): boolean {
-  if (!priceStr || priceStr.trim() === '') return false;
-  const lower = priceStr.toLocaleLowerCase('tr-TR');
-  return lower.includes('ücretsiz') || lower.includes('bedava');
-}
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function ListingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
   const insets = useSafeAreaInsets();
   const listingId = Array.isArray(id) ? id[0] : id;
 
-  const [favorites, setFavorites] = useState<Record<string, boolean>>(getFavorites());
-  const [, setListingsVersion] = useState(0);
+  const { user } = useAuth();
+  const { isFavorite, isToggling, toggleFavorite } = useFavorites();
 
-  // İlan verisini bul
-  const listing: ListingItem | undefined = listingId
-    ? MOCK_LISTINGS.find((item) => String(item.id) === String(listingId))
-    : undefined;
+  const [listing, setListing] = useState<ListingDetailDto | null>(null);
+  const [viewCount, setViewCount] = useState<number>(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
+  const trackedViewIdRef = useRef<string | null>(null);
+  const isDeletedRef = useRef(false);
 
-  // Görüntülenme Sayısı Yönetimi (Yalnızca sayfa açılışında 1 kez artar, re-render'larda tekrar artmaz)
-  const recordedListingIdRef = useRef<string | null>(null);
-  const [viewCount, setViewCount] = useState<number>(() => {
-    return listingId ? getListingViewCount(String(listingId)) : 0;
-  });
-
-  useEffect(() => {
-    if (!listingId || !listing) return;
-    if (recordedListingIdRef.current !== String(listingId)) {
-      recordedListingIdRef.current = String(listingId);
-      const updatedCount = incrementListingViewCount(String(listingId));
-      setViewCount(updatedCount);
+  const loadListing = useCallback(async () => {
+    if (isDeletedRef.current) return;
+    if (!listingId) {
+      setErrorMessage('Geçersiz ilan kimliği.');
+      setIsLoading(false);
+      return;
     }
-  }, [listingId, listing]);
 
-  // Favori ve ilan verisi senkronizasyonu
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const detail = await listingService.getById(listingId);
+      setListing(detail);
+      setViewCount(detail.viewCount);
+
+      if (trackedViewIdRef.current !== listingId) {
+        trackedViewIdRef.current = listingId;
+        void listingService
+          .incrementViewCount(listingId)
+          .then((res) => setViewCount(res.viewCount))
+          .catch(() => {
+            // View tracking failure should not break detail rendering.
+          });
+      }
+    } catch (err) {
+      setListing(null);
+      setErrorMessage(
+        err instanceof ApiError && err.status === 404
+          ? 'Aradığınız ilan yayından kaldırılmış veya mevcut değil.'
+          : getErrorMessage(err, 'İlan detayı yüklenemedi.')
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [listingId]);
+
   useEffect(() => {
-    const unsubscribeFavorites = subscribeFavorites(() => {
-      setFavorites(getFavorites());
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadListing();
+      }
     });
-    const unsubscribeListings = subscribeListings(() => {
-      setListingsVersion((v) => v + 1);
+    const unsub = listingsRefreshBus.subscribe(() => {
+      void loadListing();
     });
     return () => {
-      unsubscribeFavorites();
-      unsubscribeListings();
+      cancelled = true;
+      unsub();
     };
-  }, []);
+  }, [loadListing]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -103,108 +112,94 @@ export default function ListingDetailScreen() {
     }
   };
 
-  // İlan bulunamadı durumu (Bilinmeyen veya silinmiş ID)
-  if (!listing) {
-    return (
-      <SafeAreaView style={styles.centerContainer}>
-        <StatusBar style="dark" />
-        <View style={styles.notFoundCard}>
-          <View style={styles.notFoundIconCircle}>
-            <AppIcon name="search" size={32} color="#94A3B8" />
-          </View>
-          <Text style={styles.notFoundTitle}>İlan Bulunamadı</Text>
-          <Text style={styles.notFoundText}>
-            Aradığınız ilan yayından kaldırılmış veya mevcut olmayabilir.
-          </Text>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={handleBack}
-            activeOpacity={0.8}
-            accessibilityLabel="İlanlara Geri Dön">
-            <AppIcon name="arrow.left" size={16} color="#0A2540" />
-            <Text style={styles.backButtonText}>İlanlara Geri Dön</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  const isFavorite = isItemFavorite(listing, favorites);
-  const isOwnListing = isCurrentUser(listing.ownerId);
-  const isFree = isPriceFree(listing.price);
-  const formattedDate = formatListingDate(listing.createdAt);
-
-  // Favori butonu tıklama
-  const handleFavoriteToggle = () => {
-    toggleFavorite(listing.id, listing.type);
-  };
-
-  // Başka bir öğrencinin ilanı için iletişim butonu
-  const handleContactPress = () => {
+  const handleToggleFavorite = async () => {
     if (!listing) return;
-    const result = getOrCreateConversationForListing(listing);
-    if (!result.conversation) {
-      Alert.alert('Bilgi', result.error || 'Bu ilana mesaj gönderilemiyor.');
-      return;
+    try {
+      await toggleFavorite(listing.id);
+    } catch (err) {
+      Alert.alert('Favori Güncellenemedi', getErrorMessage(err));
     }
-    router.push({
-      pathname: '/chat/[id]',
-      params: { id: result.conversation.id },
-    });
   };
 
-  // Kendi ilanıysa düzenleme akışı
-  const handleEditListing = () => {
-    router.push({
-      pathname: '/edit-listing/[id]',
-      params: { id: listing.id },
-    });
-  };
+  const handleDelete = () => {
+    if (!listing || isDeleting) return;
 
-  // Kendi ilanıysa desteklenen silme akışı
-  const handleDeleteListing = () => {
     Alert.alert(
       'İlanı Yayından Kaldır',
-      `"${listing.title}" başlıklı ilanınızı silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`,
+      `"${listing.title}" başlıklı ilanınızı silmek istediğinize emin misiniz?`,
       [
         { text: 'Vazgeç', style: 'cancel' },
         {
-          text: 'Evet, Kaldır',
+          text: 'Evet, Sil',
           style: 'destructive',
-          onPress: () => {
-            const deleted = deleteListing(listing.id);
-            if (!deleted) {
-              Alert.alert('Hata', 'Bu ilanı silme yetkiniz bulunmamaktadır.');
-              return;
+          onPress: async () => {
+            setIsDeleting(true);
+            try {
+              isDeletedRef.current = true;
+              await listingService.softDelete(listing.id);
+              listingsRefreshBus.notifyChanged();
+              handleBack();
+              Alert.alert('İlan Silindi', 'İlanınız başarıyla yayından kaldırıldı.');
+            } catch (err) {
+              isDeletedRef.current = false;
+              Alert.alert('Silme Başarısız', getErrorMessage(err));
+            } finally {
+              setIsDeleting(false);
             }
-            Alert.alert('İlan Silindi', 'İlanınız başarıyla yayından kaldırıldı.');
-            handleBack();
           },
         },
       ]
     );
   };
 
-  // İlan sahibinin baş harfleri
-  const initials = listing.userName
-    ? listing.userName
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2)
-    : 'İÜ';
+  if (isLoading) {
+    return (
+      <View style={styles.centerContainer}>
+        <StatusBar style="dark" />
+        <ActivityIndicator size="large" color="#0A2540" />
+        <Text style={styles.centerSubtext}>İlan yükleniyor...</Text>
+      </View>
+    );
+  }
+
+  if (!listing) {
+    return (
+      <View style={styles.centerContainer}>
+        <StatusBar style="dark" />
+        <View style={styles.notFoundCard}>
+          <AppIcon name="search" size={32} color="#94A3B8" />
+          <Text style={styles.notFoundTitle}>İlan Bulunamadı</Text>
+          <Text style={styles.notFoundText}>
+            {errorMessage ?? 'Aradığınız ilan mevcut değil.'}
+          </Text>
+          <View style={styles.notFoundActions}>
+            <TouchableOpacity style={styles.secondaryBtn} onPress={handleBack}>
+              <Text style={styles.secondaryBtnText}>Geri Dön</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.primaryBtnSmall} onPress={() => void loadListing()}>
+              <Text style={styles.primaryBtnSmallText}>Tekrar Dene</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  const isOwnListing = user?.id === listing.ownerId;
+  const fav = isFavorite(listing.id);
+  const favBusy = isToggling(listing.id);
+  const formattedDate = formatTurkishDate(listing.createdAtUtc);
+  const formattedPrice = formatListingPrice(listing);
+  const validImages = listing.images.filter((img) => !failedImageIds.has(img.id));
 
   return (
     <View style={styles.screenContainer}>
       <StatusBar style="dark" />
 
-      {/* 1. Üst Navigasyon Çubuğu */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 6, 14) }]}>
         <TouchableOpacity
           onPress={handleBack}
           style={styles.headerIconButton}
-          activeOpacity={0.7}
           accessibilityLabel="Geri Dön">
           <AppIcon name="arrow.left" size={18} color="#0A2540" />
         </TouchableOpacity>
@@ -212,274 +207,220 @@ export default function ListingDetailScreen() {
         <Text style={styles.headerTitle}>İlan Detayı</Text>
 
         <TouchableOpacity
-          onPress={handleFavoriteToggle}
-          style={[
-            styles.headerIconButton,
-            isFavorite && styles.headerIconButtonFavoriteActive,
-          ]}
-          activeOpacity={0.7}
-          accessibilityLabel={isFavorite ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}>
-          <AppIcon
-            name={isFavorite ? 'heart.fill' : 'heart'}
-            size={19}
-            color="#EF4444"
-          />
+          onPress={() => void handleToggleFavorite()}
+          disabled={favBusy}
+          style={[styles.headerIconButton, fav && styles.headerIconButtonFav]}
+          accessibilityLabel={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
+          <AppIcon name={fav ? 'heart.fill' : 'heart'} size={19} color="#EF4444" />
         </TouchableOpacity>
       </View>
 
-      {/* 2. Kaydırılabilir İçerik Alanı */}
       <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom + 92, 112) },
-        ]}
-        showsVerticalScrollIndicator={false}
-        style={styles.scrollView}>
-        {/* A. Büyük İlan Görseli Alanı (Gerçek görsel varsa göster; yoksa kategori ikonunu kullan) */}
-        <View style={styles.heroVisualContainer}>
-          {listing.imageUrl ? (
-            <Image
-              source={{ uri: listing.imageUrl }}
-              style={styles.heroImage}
-              contentFit="cover"
-              accessibilityLabel={listing.title}
-            />
+        style={styles.scrollView}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 100, 120) }}
+        showsVerticalScrollIndicator={false}>
+        {/* Görseller */}
+        <View style={styles.heroContainer}>
+          {validImages.length > 0 ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              style={styles.galleryScroll}>
+              {validImages.map((img) => (
+                <Image
+                  key={img.id}
+                  source={{ uri: img.imageUrl }}
+                  style={styles.heroImage}
+                  contentFit="cover"
+                  onError={() =>
+                    setFailedImageIds((prev) => {
+                      const next = new Set(prev);
+                      next.add(img.id);
+                      return next;
+                    })
+                  }
+                />
+              ))}
+            </ScrollView>
           ) : (
-            <View style={[styles.heroIconWrapper, { backgroundColor: listing.cardColor || '#F8FAFC' }]}>
+            <View style={styles.heroPlaceholder}>
               <View style={styles.heroIconCircle}>
-                <AppIcon name={listing.icon} size={68} color="#0A2540" />
+                <AppIcon name={getCategoryIcon(listing.category)} size={56} color="#0A2540" />
               </View>
-              <View style={styles.categoryBadgeOverlay}>
-                <AppIcon name="sparkles" size={12} color="#0A2540" />
-                <Text style={styles.categoryBadgeOverlayText}>{listing.category}</Text>
-              </View>
+              <Text style={styles.heroCategoryLabel}>{getCategoryLabel(listing.category)}</Text>
             </View>
           )}
 
-          {/* Sizin İlanınız Rozeti */}
+          {validImages.length > 1 && (
+            <View style={styles.imageCountBadge}>
+              <Text style={styles.imageCountBadgeText}>{validImages.length} görsel</Text>
+            </View>
+          )}
+
           {isOwnListing && (
-            <View style={styles.ownListingHeroBadge}>
-              <Text style={styles.ownListingHeroBadgeText}>Sizin İlanınız</Text>
+            <View style={styles.ownBadge}>
+              <Text style={styles.ownBadgeText}>Sizin İlanınız</Text>
             </View>
           )}
         </View>
 
-        {/* B. İlan Detayları (İstenen sıralama ile) */}
         <View style={styles.contentBody}>
-          {/* 1. İlan Başlığı */}
           <Text style={styles.title}>{listing.title}</Text>
 
-          {/* 2. Satılık / Kiralık Türü Rozeti */}
-          <View style={styles.typeRow}>
-            <View
-              style={[
-                styles.typeBadge,
-                listing.type === 'KIRALIK' && styles.typeBadgeKiralik,
-              ]}>
-              <AppIcon
-                name={listing.type === 'KIRALIK' ? 'clock' : 'tag'}
-                size={13}
-                color="#FFFFFF"
-              />
-              <Text style={styles.typeBadgeText}>
-                {listing.type === 'KIRALIK' ? 'KİRALIK' : 'SATILIK'}
-              </Text>
+          <View style={styles.badgesRow}>
+            <View style={[styles.typeBadge, listing.type === 'Rent' && styles.typeBadgeRent]}>
+              <Text style={styles.typeBadgeText}>{LISTING_TYPE_LABELS[listing.type]}</Text>
             </View>
-
             {isOwnListing && (
-              <View style={styles.ownListingTag}>
-                <Text style={styles.ownListingTagText}>Benim İlanım</Text>
+              <View style={styles.ownTag}>
+                <Text style={styles.ownTagText}>Benim İlanım</Text>
               </View>
             )}
           </View>
 
-          {/* 3. Fiyat veya Ücretsiz Bilgisi */}
-          <View style={styles.priceContainer}>
-            {listing.type === 'SATILIK' ? (
-              isFree ? (
-                <View style={styles.freePriceWrapper}>
-                  <Text style={styles.freePriceTitle}>Ücretsiz</Text>
-                  <View style={styles.freePill}>
-                    <Text style={styles.freePillText}>Öğrenci Dayanışması</Text>
-                  </View>
-                </View>
-              ) : listing.price ? (
-                <View style={styles.priceRow}>
-                  <Text style={styles.priceValue}>{listing.price}</Text>
-                </View>
-              ) : null
-            ) : (
-              /* Kiralık İlan Fiyatı & Varsa Süre Bilgisi */
-              <View style={styles.rentalPriceBlock}>
-                {listing.price ? (
-                  <Text style={styles.priceValue}>{listing.price}</Text>
-                ) : null}
-
-                {/* Süre bilgisi yalnızca mevcut veride varsa gösterilir */}
-                {listing.duration ? (
-                  <View style={styles.rentalDurationTag}>
-                    <AppIcon name="clock" size={13} color="#0A2540" />
-                    <Text style={styles.rentalDurationTagText}>
-                      Kiralama Süresi: {listing.duration}
-                    </Text>
-                  </View>
-                ) : listing.rentalPeriod ? (
-                  <View style={styles.rentalDurationTag}>
-                    <AppIcon name="clock" size={13} color="#0A2540" />
-                    <Text style={styles.rentalDurationTagText}>
-                      Periyot: {listing.rentalPeriod}
-                    </Text>
-                  </View>
-                ) : null}
+          <View style={styles.priceBlock}>
+            <Text style={[styles.priceValue, listing.isFree && styles.priceFree]}>
+              {formattedPrice}
+            </Text>
+            {listing.type === 'Rent' && (listing.durationText || listing.rentalPeriod) && (
+              <View style={styles.durationTag}>
+                <AppIcon name="clock" size={13} color="#0A2540" />
+                <Text style={styles.durationTagText}>
+                  {listing.durationText
+                    ? `Süre: ${listing.durationText}`
+                    : `Periyot: ${getRentalPeriodLabel(listing.rentalPeriod)}`}
+                </Text>
               </View>
             )}
           </View>
 
-          {/* 4. İlan Nitelikleri Izgarası: Kategori, Ürün Durumu, Konum, İlan Tarihi */}
+          {/* Özellikler */}
           <View style={styles.specsCard}>
-            {/* Kategori */}
-            <View style={styles.specItem}>
-              <View style={styles.specLabelGroup}>
-                <AppIcon name={listing.icon} size={15} color="#0A2540" />
-                <Text style={styles.specLabel}>Kategori</Text>
-              </View>
-              <Text style={styles.specValue}>{listing.category}</Text>
+            <View style={styles.specRow}>
+              <Text style={styles.specLabel}>Kategori</Text>
+              <Text style={styles.specValue}>{getCategoryLabel(listing.category)}</Text>
             </View>
 
-            {/* Ürün Durumu (veri varsa) */}
             {listing.condition && (
               <>
                 <View style={styles.specDivider} />
-                <View style={styles.specItem}>
-                  <View style={styles.specLabelGroup}>
-                    <AppIcon name="tag" size={15} color="#0A2540" />
-                    <Text style={styles.specLabel}>Ürün Durumu</Text>
-                  </View>
-                  <Text style={styles.specValue}>{listing.condition}</Text>
+                <View style={styles.specRow}>
+                  <Text style={styles.specLabel}>Ürün Durumu</Text>
+                  <Text style={styles.specValue}>
+                    {LISTING_CONDITION_LABELS[listing.condition]}
+                  </Text>
                 </View>
               </>
             )}
 
-            {/* Konum (veri varsa) */}
-            {listing.location && (
-              <>
-                <View style={styles.specDivider} />
-                <View style={styles.specItem}>
-                  <View style={styles.specLabelGroup}>
-                    <AppIcon name="location" size={15} color="#0A2540" />
-                    <Text style={styles.specLabel}>Konum / Kampüs</Text>
-                  </View>
-                  <Text style={styles.specValue}>{listing.location}</Text>
-                </View>
-              </>
-            )}
-
-            {/* Görüntülenme Sayısı */}
             <View style={styles.specDivider} />
-            <View
-              style={styles.specItem}
-              accessibilityLabel={`Görüntülenme sayısı: ${viewCount}`}>
-              <View style={styles.specLabelGroup}>
-                <Eye size={15} color="#0A2540" />
-                <Text style={styles.specLabel}>Görüntülenme</Text>
-              </View>
-              <Text style={styles.specValue}>{viewCount} görüntülenme</Text>
+            <View style={styles.specRow}>
+              <Text style={styles.specLabel}>Konum / Kampüs</Text>
+              <Text style={styles.specValue}>{listing.location}</Text>
             </View>
 
-            {/* İlan Tarihi (veri varsa) */}
+            <View style={styles.specDivider} />
+            <View style={styles.specRow}>
+              <View style={styles.specLabelIconRow}>
+                <Eye size={14} color="#475569" />
+                <Text style={styles.specLabel}>Görüntülenme</Text>
+              </View>
+              <Text style={styles.specValue}>{viewCount}</Text>
+            </View>
+
             {formattedDate && (
               <>
                 <View style={styles.specDivider} />
-                <View style={styles.specItem}>
-                  <View style={styles.specLabelGroup}>
-                    <AppIcon name="clock" size={15} color="#0A2540" />
-                    <Text style={styles.specLabel}>İlan Tarihi</Text>
-                  </View>
+                <View style={styles.specRow}>
+                  <Text style={styles.specLabel}>İlan Tarihi</Text>
                   <Text style={styles.specValue}>{formattedDate}</Text>
                 </View>
               </>
             )}
           </View>
 
-          {/* 5. İlan Sahibinin Adı ve Profil Bilgileri (veri varsa) */}
-          {listing.userName && (
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionTitle}>İlan Sahibi</Text>
-              <View style={styles.sellerCard}>
-                <View style={styles.avatarCircle}>
-                  <Text style={styles.avatarText}>{initials}</Text>
-                </View>
-                <View style={styles.sellerInfo}>
-                  <View style={styles.sellerNameRow}>
-                    <Text style={styles.sellerName}>{listing.userName}</Text>
-                    {isOwnListing && (
-                      <View style={styles.sellerSelfBadge}>
-                        <Text style={styles.sellerSelfBadgeText}>Siz</Text>
-                      </View>
-                    )}
-                  </View>
-                  {listing.userFaculty && (
-                    <Text style={styles.sellerFaculty}>{listing.userFaculty}</Text>
-                  )}
+          {/* İlan Sahibi */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>İlan Sahibi</Text>
+            <View style={styles.ownerCard}>
+              <View style={styles.ownerAvatar}>
+                {listing.owner.avatarUrl ? (
+                  <Image
+                    source={{ uri: listing.owner.avatarUrl }}
+                    style={styles.ownerAvatarImg}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text style={styles.ownerAvatarText}>{getInitials(listing.owner.fullName)}</Text>
+                )}
+              </View>
+              <View style={styles.ownerInfo}>
+                <Text style={styles.ownerName}>
+                  {listing.owner.fullName} {isOwnListing ? '(Siz)' : ''}
+                </Text>
+                <Text style={styles.ownerSub}>
+                  {[listing.owner.university, listing.owner.faculty].filter(Boolean).join(' • ')}
+                </Text>
+                {listing.owner.isVerifiedStudent && (
                   <View style={styles.verifiedRow}>
                     <AppIcon name="check" size={12} color="#059669" />
-                    <Text style={styles.verifiedText}>İstanbul Üniversitesi Öğrencisi</Text>
+                    <Text style={styles.verifiedText}>Doğrulanmış Öğrenci</Text>
                   </View>
-                </View>
+                )}
               </View>
             </View>
-          )}
+          </View>
 
-          {/* 6. İlan Açıklaması */}
-          <View style={styles.sectionBlock}>
-            <Text style={styles.sectionTitle}>İlan Açıklaması</Text>
-            <View style={styles.descriptionBox}>
-              <Text style={styles.descriptionText}>
-                {listing.borrowNotice && listing.borrowNotice.trim().length > 0
-                  ? listing.borrowNotice
-                  : 'İlan sahibi tarafından ek bir açıklama belirtilmemiştir.'}
-              </Text>
+          {/* Açıklama */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Açıklama</Text>
+            <View style={styles.descriptionCard}>
+              <Text style={styles.descriptionText}>{listing.description}</Text>
             </View>
           </View>
         </View>
       </ScrollView>
 
-      {/* 3. Sabit ve Erişilebilir Alt Buton Alanı */}
-      <View
-        style={[
-          styles.bottomFixedContainer,
-          { paddingBottom: Math.max(insets.bottom, 16) },
-        ]}>
+      {/* Alt Aksiyon Çubuğu */}
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, 16) }]}>
         {isOwnListing ? (
-          /* Kendi ilanıysa Düzenle ve Yayından Kaldır butonları */
-          <View style={styles.ownListingActionsRow}>
+          <View style={styles.ownerActionsRow}>
             <TouchableOpacity
-              style={styles.editButton}
-              onPress={handleEditListing}
-              activeOpacity={0.88}
-              accessibilityLabel="İlanı Düzenle">
-              <AppIcon name="sliders-horizontal" size={16} color="#FFFFFF" />
-              <Text style={styles.editButtonText}>İlanı Düzenle</Text>
+              style={styles.editActionBtn}
+              onPress={() =>
+                router.push({ pathname: '/edit-listing/[id]', params: { id: listing.id } })
+              }
+              disabled={isDeleting}>
+              <AppIcon name="edit" size={16} color="#FFFFFF" />
+              <Text style={styles.editActionBtnText}>İlanı Düzenle</Text>
             </TouchableOpacity>
-
             <TouchableOpacity
-              style={styles.deleteButtonSmall}
-              onPress={handleDeleteListing}
-              activeOpacity={0.88}
-              accessibilityLabel="İlanı Yayından Kaldır">
-              <AppIcon name="close" size={15} color="#DC2626" />
-              <Text style={styles.deleteButtonSmallText}>Kaldır</Text>
+              style={styles.deleteActionBtn}
+              onPress={handleDelete}
+              disabled={isDeleting}>
+              {isDeleting ? (
+                <ActivityIndicator color="#DC2626" />
+              ) : (
+                <>
+                  <AppIcon name="trash" size={16} color="#DC2626" />
+                  <Text style={styles.deleteActionBtnText}>Sil</Text>
+                </>
+              )}
             </TouchableOpacity>
           </View>
         ) : (
-          /* Başka bir öğrencinin ilanı için iletişim butonu */
           <TouchableOpacity
-            style={styles.contactButton}
-            onPress={handleContactPress}
-            activeOpacity={0.88}
-            accessibilityLabel="Satıcıya Mesaj Gönder">
-            <AppIcon name="chat" size={18} color="#FFFFFF" />
-            <Text style={styles.contactButtonText}>Satıcıya Mesaj Gönder</Text>
+            style={styles.contactBtn}
+            activeOpacity={0.85}
+            onPress={() =>
+              Alert.alert(
+                'Mesajlaşma (Phase 5)',
+                'Gerçek zamanlı mesajlaşma ve ödünç talep akışı Phase 5 aşamasında aktif olacaktır.'
+              )
+            }>
+            <AppIcon name="chat" size={17} color="#FFFFFF" />
+            <Text style={styles.contactBtnText}>Satıcıyla İletişime Geç (Yakında)</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -492,8 +433,67 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-
-  /* 1. Üst Navigasyon */
+  centerContainer: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    gap: 10,
+  },
+  centerSubtext: {
+    fontSize: 13.5,
+    color: '#64748B',
+  },
+  notFoundCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 24,
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    maxWidth: 360,
+  },
+  notFoundTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  notFoundText: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  notFoundActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  secondaryBtn: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  secondaryBtnText: {
+    color: '#334155',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  primaryBtnSmall: {
+    backgroundColor: '#0A2540',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  primaryBtnSmallText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -507,317 +507,232 @@ const styles = StyleSheet.create({
   headerIconButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  headerIconButtonFavoriteActive: {
+  headerIconButtonFav: {
     backgroundColor: '#FEF2F2',
-    borderColor: '#FCA5A5',
+    borderColor: '#FECACA',
   },
   headerTitle: {
     fontSize: 17,
     fontWeight: '700',
     color: '#0A2540',
-    letterSpacing: -0.3,
   },
-
-  /* Kaydırılabilir İçerik */
   scrollView: {
     flex: 1,
   },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-
-  /* A. Büyük İlan Görseli Alanı */
-  heroVisualContainer: {
+  heroContainer: {
     width: '100%',
-    height: 240,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
-    marginBottom: 16,
+    height: 250,
+    backgroundColor: '#E2E8F0',
     position: 'relative',
   },
-  heroImage: {
+  galleryScroll: {
     width: '100%',
     height: '100%',
   },
-  heroIconWrapper: {
+  heroImage: {
+    width: SCREEN_WIDTH,
+    height: 250,
+  },
+  heroPlaceholder: {
     flex: 1,
-    justifyContent: 'center',
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
-    position: 'relative',
+    justifyContent: 'center',
+    gap: 10,
   },
   heroIconCircle: {
-    width: 108,
-    height: 108,
-    borderRadius: 54,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0A2540',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+    justifyContent: 'center',
   },
-  categoryBadgeOverlay: {
+  heroCategoryLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  imageCountBadge: {
     position: 'absolute',
     bottom: 12,
-    left: 12,
-    backgroundColor: '#FFFFFF',
+    right: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
   },
-  categoryBadgeOverlayText: {
-    color: '#0A2540',
-    fontSize: 12,
-    fontWeight: '600',
+  imageCountBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
   },
-  ownListingHeroBadge: {
+  ownBadge: {
     position: 'absolute',
     top: 12,
-    right: 12,
+    left: 12,
     backgroundColor: '#0A2540',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
   },
-  ownListingHeroBadgeText: {
+  ownBadgeText: {
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
   },
-
-  /* B. İçerik Alanı */
   contentBody: {
-    gap: 16,
+    padding: 18,
   },
-
-  /* 1. Başlık */
   title: {
-    fontSize: 23,
+    fontSize: 21,
     fontWeight: '800',
     color: '#0F172A',
-    lineHeight: 30,
-    letterSpacing: -0.4,
+    lineHeight: 28,
   },
-
-  /* 2. Tür Rozeti */
-  typeRow: {
+  badgesRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
+    marginTop: 10,
   },
   typeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
     backgroundColor: '#0A2540',
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 7,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
-  typeBadgeKiralik: {
+  typeBadgeRent: {
     backgroundColor: '#0F4C81',
   },
   typeBadgeText: {
     color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-  },
-  ownListingTag: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  ownListingTagText: {
-    color: '#1D4ED8',
     fontSize: 11,
-    fontWeight: '600',
-  },
-
-  /* 3. Fiyat Alanı */
-  priceContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 14,
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-  },
-  priceValue: {
-    fontSize: 26,
     fontWeight: '800',
-    color: '#0A2540',
-    letterSpacing: -0.5,
   },
-  freePriceWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  freePriceTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: '#059669',
-    letterSpacing: -0.5,
-  },
-  freePill: {
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
+  ownTag: {
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
-  freePillText: {
-    color: '#065F46',
-    fontSize: 12,
-    fontWeight: '600',
+  ownTagText: {
+    color: '#4F46E5',
+    fontSize: 11,
+    fontWeight: '700',
   },
-  rentalPriceBlock: {
-    gap: 8,
+  priceBlock: {
+    marginTop: 14,
+    marginBottom: 16,
   },
-  rentalDurationTag: {
+  priceValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#0A2540',
+  },
+  priceFree: {
+    color: '#059669',
+  },
+  durationTag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
+    marginTop: 6,
   },
-  rentalDurationTagText: {
-    color: '#0A2540',
-    fontSize: 12,
+  durationTagText: {
+    fontSize: 13,
     fontWeight: '600',
+    color: '#334155',
   },
-
-  /* 4. Nitelikler Izgarası (Kategori, Durum, Konum, Tarih) */
   specsCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    marginBottom: 18,
   },
-  specItem: {
+  specRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 12,
+    gap: 12,
   },
-  specLabelGroup: {
+  specLabelIconRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   specLabel: {
     fontSize: 13,
     color: '#64748B',
-    fontWeight: '500',
+    fontWeight: '600',
   },
   specValue: {
-    fontSize: 13,
+    fontSize: 13.5,
     color: '#0F172A',
-    fontWeight: '600',
-    maxWidth: '55%',
+    fontWeight: '700',
+    flexShrink: 1,
     textAlign: 'right',
   },
   specDivider: {
     height: 1,
     backgroundColor: '#F1F5F9',
   },
-
-  /* 5 & 6. Bölüm Blokları */
-  sectionBlock: {
-    gap: 8,
+  section: {
+    marginBottom: 18,
   },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#0A2540',
-    letterSpacing: -0.2,
+    color: '#334155',
+    marginBottom: 8,
   },
-
-  /* İlan Sahibi Kartı */
-  sellerCard: {
+  ownerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    padding: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    padding: 14,
     gap: 12,
   },
-  avatarCircle: {
+  ownerAvatar: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#0A2540',
-    justifyContent: 'center',
+    backgroundColor: '#EEF2FF',
     alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  avatarText: {
-    color: '#FFFFFF',
+  ownerAvatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  ownerAvatarText: {
     fontSize: 16,
     fontWeight: '700',
+    color: '#4F46E5',
   },
-  sellerInfo: {
+  ownerInfo: {
     flex: 1,
   },
-  sellerNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sellerName: {
+  ownerName: {
     fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
   },
-  sellerSelfBadge: {
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  sellerSelfBadgeText: {
-    color: '#1D4ED8',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  sellerFaculty: {
-    fontSize: 12,
+  ownerSub: {
+    fontSize: 12.5,
     color: '#64748B',
     marginTop: 2,
   },
@@ -828,96 +743,56 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   verifiedText: {
-    fontSize: 11,
-    color: '#059669',
+    fontSize: 12,
     fontWeight: '600',
+    color: '#059669',
   },
-
-  /* İlan Açıklaması Kutusu */
-  descriptionBox: {
+  descriptionCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 16,
+    padding: 14,
   },
   descriptionText: {
     fontSize: 14,
     color: '#334155',
-    lineHeight: 22,
+    lineHeight: 21,
   },
-
-  /* 3. Sabit Alt Buton Alanı */
-  bottomFixedContainer: {
+  bottomBar: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
+    bottom: 0,
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    shadowColor: '#0A2540',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 4,
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
-  contactButton: {
-    backgroundColor: '#0A2540',
+  ownerActionsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 50,
-    borderRadius: 14,
-  },
-  contactButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  deleteButton: {
-    backgroundColor: '#DC2626',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 50,
-    borderRadius: 14,
-  },
-  deleteButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  ownListingActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 10,
   },
-  editButton: {
-    flex: 1,
+  editActionBtn: {
+    flex: 2,
+    height: 48,
+    borderRadius: 13,
     backgroundColor: '#0A2540',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 50,
-    borderRadius: 14,
-    shadowColor: '#0A2540',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.16,
-    shadowRadius: 6,
-    elevation: 3,
   },
-  editButtonText: {
+  editActionBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
   },
-  deleteButtonSmall: {
+  deleteActionBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 13,
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
@@ -925,68 +800,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 50,
-    paddingHorizontal: 16,
-    borderRadius: 14,
   },
-  deleteButtonSmallText: {
+  deleteActionBtnText: {
     color: '#DC2626',
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
   },
-
-  /* Bulunamadı Durumu */
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-    backgroundColor: '#F8FAFC',
-  },
-  notFoundCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    maxWidth: 320,
-    width: '100%',
-  },
-  notFoundIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  notFoundTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0A2540',
-    marginBottom: 6,
-  },
-  notFoundText: {
-    fontSize: 13,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 16,
-  },
-  backButton: {
+  contactBtn: {
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: '#0A2540',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 8,
   },
-  backButtonText: {
-    color: '#0A2540',
-    fontSize: 13,
-    fontWeight: '600',
+  contactBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
 });

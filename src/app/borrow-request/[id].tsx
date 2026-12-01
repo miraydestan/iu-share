@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,38 +13,79 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { getOrCreateConversationForListing } from '@/constants/messages-data';
+import { useAuth } from '@/context/auth-context';
+import { useFavorites } from '@/context/favorites-context';
+import { getErrorMessage } from '@/services/api-error';
 import {
-  getFavorites,
-  isItemFavorite,
-  MOCK_LISTINGS,
-  subscribeFavorites,
-  toggleFavorite,
-} from '@/constants/mock-data';
-import { isCurrentUser } from '@/constants/user';
+  formatTurkishDate,
+  getCategoryIcon,
+  getCategoryLabel,
+  getInitials,
+} from '@/services/listing-mapper';
+import { listingService } from '@/services/listing-service';
+import { listingsRefreshBus } from '@/services/listings-refresh-bus';
+import type { ListingDetailDto } from '@/types/api';
 
 export default function BorrowRequestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
   const insets = useSafeAreaInsets();
   const requestId = Array.isArray(id) ? id[0] : id;
 
-  const [favorites, setFavorites] = useState<Record<string, boolean>>(getFavorites());
+  const { user } = useAuth();
+  const { isFavorite, isToggling, toggleFavorite } = useFavorites();
 
-  // Ödünç talebi verisini bul
-  const request = requestId
-    ? MOCK_LISTINGS.find(
-        (item) => String(item.id) === String(requestId) && item.type === 'ODUNC_TALEBI'
-      ) || MOCK_LISTINGS.find((item) => String(item.id) === String(requestId))
-    : undefined;
+  const [request, setRequest] = useState<ListingDetailDto | null>(null);
+  const [viewCount, setViewCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const trackedRef = useRef<string | null>(null);
+  const isDeletedRef = useRef(false);
+
+  const loadRequest = useCallback(async () => {
+    if (isDeletedRef.current) return;
+    if (!requestId) {
+      setErrorMessage('Geçersiz talep kimliği.');
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const detail = await listingService.getById(requestId);
+      setRequest(detail);
+      setViewCount(detail.viewCount);
+      if (trackedRef.current !== requestId) {
+        trackedRef.current = requestId;
+        void listingService
+          .incrementViewCount(requestId)
+          .then((res) => setViewCount(res.viewCount))
+          .catch(() => {});
+      }
+    } catch (err) {
+      setRequest(null);
+      setErrorMessage(getErrorMessage(err, 'Ödünç talebi yüklenemedi.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [requestId]);
 
   useEffect(() => {
-    const unsubscribe = subscribeFavorites(() => {
-      setFavorites(getFavorites());
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadRequest();
+      }
     });
-    return unsubscribe;
-  }, []);
-
-  const isFavorite = request ? isItemFavorite(request, favorites) : false;
+    const unsub = listingsRefreshBus.subscribe(() => {
+      void loadRequest();
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [loadRequest]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -54,221 +95,195 @@ export default function BorrowRequestDetailScreen() {
     }
   };
 
-  if (!request) {
+  const handleDelete = () => {
+    if (!request || isDeleting) return;
+    Alert.alert(
+      'Ödünç Talebini Sil',
+      `"${request.title}" talebinizi yayından kaldırmak istediğinize emin misiniz?`,
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Evet, Sil',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeleting(true);
+            try {
+              isDeletedRef.current = true;
+              await listingService.softDelete(request.id);
+              listingsRefreshBus.notifyChanged();
+              handleBack();
+              Alert.alert('Talep Silindi', 'Ödünç talebiniz kaldırıldı.');
+            } catch (err) {
+              isDeletedRef.current = false;
+              Alert.alert('Hata', getErrorMessage(err));
+            } finally {
+              setIsDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  if (isLoading) {
     return (
-      <SafeAreaView style={styles.centerContainer}>
+      <View style={styles.centerContainer}>
         <StatusBar style="dark" />
-        <View style={styles.notFoundCard}>
-          <AppIcon name="close" size={32} color="#94A3B8" />
-          <Text style={styles.notFoundTitle}>Talep Bulunamadı</Text>
-          <Text style={styles.notFoundText}>
-            Aradığınız ödünç talebi yayından kaldırılmış veya mevcut olmayabilir.
-          </Text>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={handleBack}
-            activeOpacity={0.8}
-            accessibilityLabel="Geri Dön">
-            <AppIcon name="arrow.left" size={16} color="#0A2540" />
-            <Text style={styles.backButtonText}>Taleplere Dön</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+        <ActivityIndicator size="large" color="#0A2540" />
+        <Text style={styles.centerText}>Ödünç talebi yükleniyor...</Text>
+      </View>
     );
   }
 
-  const isOwnRequest = isCurrentUser(request.ownerId);
+  if (!request) {
+    return (
+      <View style={styles.centerContainer}>
+        <StatusBar style="dark" />
+        <View style={styles.notFoundCard}>
+          <AppIcon name="close" size={30} color="#94A3B8" />
+          <Text style={styles.notFoundTitle}>Talep Bulunamadı</Text>
+          <Text style={styles.notFoundText}>{errorMessage ?? 'Kayıt bulunamadı.'}</Text>
+          <TouchableOpacity style={styles.backActionBtn} onPress={handleBack}>
+            <Text style={styles.backActionBtnText}>Taleplere Dön</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
-  const handleContactPress = () => {
-    if (!request) return;
-    if (isOwnRequest) {
-      Alert.alert('Bilgi', 'Kendi ödünç talebinize mesaj gönderemezsiniz.');
-      return;
-    }
-    const result = getOrCreateConversationForListing(request);
-    if (!result.conversation) {
-      Alert.alert('Bilgi', result.error || 'Bu talebe mesaj gönderilemiyor.');
-      return;
-    }
-    router.push({
-      pathname: '/chat/[id]',
-      params: { id: result.conversation.id },
-    });
-  };
-
-  const initials = request.userName
-    ? request.userName
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2)
-    : 'İÜ';
+  const isOwn = user?.id === request.ownerId;
+  const fav = isFavorite(request.id);
+  const favBusy = isToggling(request.id);
+  const formattedDate = formatTurkishDate(request.createdAtUtc);
 
   return (
     <View style={styles.screenContainer}>
       <StatusBar style="dark" />
 
-      {/* Üst Navigasyon */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 6, 14) }]}>
-        <TouchableOpacity
-          onPress={handleBack}
-          style={styles.headerIconButton}
-          activeOpacity={0.7}
-          accessibilityLabel="Geri">
+        <TouchableOpacity style={styles.headerIconBtn} onPress={handleBack}>
           <AppIcon name="arrow.left" size={18} color="#0A2540" />
         </TouchableOpacity>
-
-        <Text style={styles.headerTitle}>Talep Detayı</Text>
-
+        <Text style={styles.headerTitle}>Ödünç Talebi</Text>
         <TouchableOpacity
-          onPress={() => request && toggleFavorite(request.id, request.type)}
-          style={styles.headerIconButton}
-          activeOpacity={0.7}
-          accessibilityLabel="Favori">
-          <AppIcon
-            name={isFavorite ? 'heart.fill' : 'heart'}
-            size={18}
-            color="#EF4444"
-          />
+          style={styles.headerIconBtn}
+          disabled={favBusy}
+          onPress={() => void toggleFavorite(request.id)}>
+          <AppIcon name={fav ? 'heart.fill' : 'heart'} size={18} color="#EF4444" />
         </TouchableOpacity>
       </View>
 
-      {/* Kaydırılabilir İçerik */}
       <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom + 90, 110) },
-        ]}
-        showsVerticalScrollIndicator={false}
-        style={styles.scrollView}>
-        {/* Talep Sembol / Görsel Kartı */}
-        <View style={[styles.photoCard, { backgroundColor: request.cardColor }]}>
-          <View style={styles.typeBadge}>
-            <Text style={styles.typeBadgeText}>ÖDÜNÇ TALEBİ</Text>
+        style={styles.scrollView}
+        contentContainerStyle={{
+          padding: 18,
+          paddingBottom: Math.max(insets.bottom + 100, 120),
+        }}>
+        <View style={styles.badgeRow}>
+          <View style={styles.badgePill}>
+            <AppIcon name={getCategoryIcon(request.category)} size={13} color="#B45309" />
+            <Text style={styles.badgePillText}>ÖDÜNÇ TALEBİ</Text>
           </View>
-          <AppIcon name={request.icon} size={64} color="#0A2540" />
-          <View style={styles.categoryPhotoBadge}>
-            <Text style={styles.categoryPhotoBadgeText}>{request.category}</Text>
-          </View>
+          {isOwn && (
+            <View style={styles.ownPill}>
+              <Text style={styles.ownPillText}>Sizin Talebiniz</Text>
+            </View>
+          )}
         </View>
 
-        {/* Talep Başlık & Bilgi Özeti */}
-        <View style={styles.summarySection}>
-          <View style={styles.badgesRow}>
-            <View style={styles.categoryBadge}>
-              <Text style={styles.categoryBadgeText}>{request.category}</Text>
-            </View>
+        <Text style={styles.title}>{request.title}</Text>
 
-            <View style={styles.statusBadge}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusBadgeText}>
-                {request.status || 'Aktif Talep'}
-              </Text>
-            </View>
+        <View style={styles.specsCard}>
+          <View style={styles.specRow}>
+            <Text style={styles.specLabel}>Kategori</Text>
+            <Text style={styles.specValue}>{getCategoryLabel(request.category)}</Text>
           </View>
-
-          <Text style={styles.title}>{request.title}</Text>
-
-          <View style={styles.metaRow}>
-            {request.duration && (
-              <View style={styles.metaItem}>
-                <AppIcon name="clock" size={13} color="#0A2540" />
-                <Text style={styles.metaTextHighlight}>
-                  İhtiyaç Süresi: {request.duration}
-                </Text>
+          <View style={styles.divider} />
+          <View style={styles.specRow}>
+            <Text style={styles.specLabel}>İhtiyaç Süresi</Text>
+            <Text style={styles.specValue}>{request.durationText || 'Belirtilmedi'}</Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.specRow}>
+            <Text style={styles.specLabel}>Konum / Kampüs</Text>
+            <Text style={styles.specValue}>{request.location}</Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.specRow}>
+            <Text style={styles.specLabel}>Görüntülenme</Text>
+            <Text style={styles.specValue}>{viewCount}</Text>
+          </View>
+          {formattedDate && (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.specRow}>
+                <Text style={styles.specLabel}>Tarih</Text>
+                <Text style={styles.specValue}>{formattedDate}</Text>
               </View>
-            )}
-
-            <View style={styles.metaItem}>
-              <AppIcon name="location" size={13} color="#64748B" />
-              <Text style={styles.metaText}>{request.location}</Text>
-            </View>
-          </View>
+            </>
+          )}
         </View>
 
-        <View style={styles.divider} />
-
-        {/* Talep Açıklaması */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Talep Açıklaması</Text>
-          <Text style={styles.descriptionText}>
-            {request.borrowNotice ||
-              'Bu ödünç talebi için öğrenci tarafından özel bir açıklama eklenmemiştir. Detaylı bilgi için öğrenciyle iletişime geçebilirsiniz.'}
-          </Text>
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* Talep Detayları */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Talep Bilgileri</Text>
-          <View style={styles.infoGrid}>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Tür</Text>
-              <Text style={styles.infoValue}>Ödünç Talebi (Ücretsiz Paylaşım)</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Kategori</Text>
-              <Text style={styles.infoValue}>{request.category}</Text>
-            </View>
-            {request.duration && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>İhtiyaç Süresi</Text>
-                <Text style={styles.infoValue}>{request.duration}</Text>
-              </View>
-            )}
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Kampüs / Konum</Text>
-              <Text style={styles.infoValue}>{request.location}</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Durum</Text>
-              <Text style={styles.infoValue}>{request.status || 'Aktif'}</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* Talep Sahibi Öğrenci */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Talep Sahibi</Text>
-          <View style={styles.sellerCard}>
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarText}>{initials}</Text>
+          <View style={styles.ownerCard}>
+            <View style={styles.ownerAvatar}>
+              <Text style={styles.ownerAvatarText}>{getInitials(request.owner.fullName)}</Text>
             </View>
-            <View style={styles.sellerInfo}>
-              <Text style={styles.sellerName}>{request.userName}</Text>
-              <Text style={styles.sellerFaculty}>
-                {request.userFaculty || 'İstanbul Üniversitesi'}
+            <View style={styles.ownerInfo}>
+              <Text style={styles.ownerName}>{request.owner.fullName}</Text>
+              <Text style={styles.ownerSub}>
+                {[request.owner.university, request.owner.faculty].filter(Boolean).join(' • ')}
               </Text>
+              {request.owner.isVerifiedStudent && (
+                <Text style={styles.verifiedText}>Doğrulanmış Öğrenci</Text>
+              )}
             </View>
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Açıklama</Text>
+          <View style={styles.descCard}>
+            <Text style={styles.descText}>{request.description}</Text>
           </View>
         </View>
       </ScrollView>
 
-      {/* Sabit Alt Buton (Öğrenciye Destek Ol veya Kendi Talebiniz) */}
-      <View
-        style={[
-          styles.bottomBar,
-          { paddingBottom: Math.max(insets.bottom + 8, 16) },
-        ]}>
-        {isOwnRequest ? (
-          <View style={styles.ownRequestContainer}>
-            <View style={styles.ownRequestBadge}>
-              <AppIcon name="user" size={16} color="#0A2540" />
-              <Text style={styles.ownRequestBadgeText}>Bu Sizin Ödünç Talebiniz</Text>
-            </View>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, 16) }]}>
+        {isOwn ? (
+          <View style={styles.ownerActionsRow}>
+            <TouchableOpacity
+              style={styles.editBtn}
+              onPress={() =>
+                router.push({ pathname: '/edit-listing/[id]', params: { id: request.id } })
+              }
+              disabled={isDeleting}>
+              <AppIcon name="edit" size={16} color="#FFFFFF" />
+              <Text style={styles.editBtnText}>Talebimi Düzenle</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.deleteBtn}
+              onPress={handleDelete}
+              disabled={isDeleting}>
+              {isDeleting ? (
+                <ActivityIndicator color="#DC2626" />
+              ) : (
+                <Text style={styles.deleteBtnText}>Sil</Text>
+              )}
+            </TouchableOpacity>
           </View>
         ) : (
           <TouchableOpacity
-            style={styles.primaryActionButton}
-            activeOpacity={0.85}
-            onPress={handleContactPress}
-            accessibilityLabel="Öğrenciye Destek Ol">
-            <AppIcon name="handshake" size={18} color="#FFFFFF" />
-            <Text style={styles.primaryActionButtonText}>Öğrenciye Destek Ol</Text>
+            style={styles.contactBtn}
+            onPress={() =>
+              Alert.alert(
+                'Ödünç Yaşam Döngüsü ve Mesajlaşma (Phase 5)',
+                'Ödünç teklifi gönderme, teslim/iade takibi ve gerçek zamanlı mesajlaşma Phase 5 kapsamında eklenecektir.'
+              )
+            }>
+            <AppIcon name="handshake" size={17} color="#FFFFFF" />
+            <Text style={styles.contactBtnText}>Yardım Et / İletişime Geç (Yakında)</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -283,48 +298,47 @@ const styles = StyleSheet.create({
   },
   centerContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
+    gap: 10,
+    backgroundColor: '#F8FAFC',
+  },
+  centerText: {
+    fontSize: 13.5,
+    color: '#64748B',
   },
   notFoundCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 28,
-    alignItems: 'center',
-    width: '100%',
-    maxWidth: 340,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    padding: 24,
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    maxWidth: 340,
   },
   notFoundTitle: {
-    fontSize: 18,
+    fontSize: 16.5,
     fontWeight: '700',
     color: '#0F172A',
-    marginTop: 14,
-    marginBottom: 8,
   },
   notFoundText: {
     fontSize: 13,
     color: '#64748B',
     textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
   },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#F1F5F9',
+  backActionBtn: {
+    marginTop: 8,
+    backgroundColor: '#0A2540',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
   },
-  backButtonText: {
-    fontSize: 13,
+  backActionBtnText: {
+    color: '#FFFFFF',
     fontWeight: '700',
-    color: '#0A2540',
   },
   header: {
     flexDirection: 'row',
@@ -334,280 +348,209 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#E2E8F0',
   },
-  headerIconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  headerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
     color: '#0A2540',
   },
   scrollView: {
     flex: 1,
   },
-  scrollContent: {
-    padding: 16,
-  },
-  photoCard: {
-    height: 200,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-    marginBottom: 16,
-  },
-  typeBadge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FCD34D',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  typeBadgeText: {
-    color: '#92400E',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  categoryPhotoBadge: {
-    position: 'absolute',
-    bottom: 12,
-    left: 12,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  categoryPhotoBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  summarySection: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 14,
-  },
-  badgesRow: {
+  badgeRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
     marginBottom: 10,
   },
-  categoryBadge: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  categoryBadgeText: {
-    color: '#475569',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  statusBadge: {
+  badgePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    gap: 6,
   },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#059669',
+  badgePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#B45309',
   },
-  statusBadgeText: {
-    color: '#047857',
+  ownPill: {
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  ownPillText: {
     fontSize: 11,
     fontWeight: '700',
+    color: '#4F46E5',
   },
   title: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '800',
     color: '#0F172A',
-    lineHeight: 26,
-    letterSpacing: -0.3,
-    marginBottom: 10,
+    marginBottom: 16,
   },
-  metaRow: {
+  specsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    marginBottom: 18,
+  },
+  specRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 14,
+    paddingVertical: 12,
   },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  metaTextHighlight: {
-    fontSize: 13,
-    color: '#0A2540',
-    fontWeight: '700',
-  },
-  metaText: {
+  specLabel: {
     fontSize: 13,
     color: '#64748B',
-    fontWeight: '500',
+    fontWeight: '600',
+  },
+  specValue: {
+    fontSize: 13.5,
+    color: '#0F172A',
+    fontWeight: '700',
   },
   divider: {
     height: 1,
-    backgroundColor: '#E2E8F0',
-    marginVertical: 14,
+    backgroundColor: '#F1F5F9',
   },
   section: {
-    marginVertical: 2,
+    marginBottom: 18,
   },
   sectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 8,
+  },
+  ownerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+    gap: 12,
+  },
+  ownerAvatar: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#EEF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ownerAvatarText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0A2540',
-    marginBottom: 10,
+    color: '#4F46E5',
   },
-  descriptionText: {
-    fontSize: 14,
-    color: '#334155',
-    lineHeight: 22,
-    backgroundColor: '#FFFFFF',
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  infoGrid: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F8FAFC',
-  },
-  infoLabel: {
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  infoValue: {
-    fontSize: 13,
-    color: '#0F172A',
-    fontWeight: '600',
-  },
-  sellerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 14,
-  },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#0A2540',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  sellerInfo: {
+  ownerInfo: {
     flex: 1,
   },
-  sellerName: {
+  ownerName: {
     fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
-    marginBottom: 2,
   },
-  sellerFaculty: {
-    fontSize: 12,
+  ownerSub: {
+    fontSize: 12.5,
     color: '#64748B',
-    fontWeight: '500',
+    marginTop: 2,
+  },
+  verifiedText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#059669',
+    marginTop: 4,
+  },
+  descCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+  },
+  descText: {
+    fontSize: 14,
+    color: '#334155',
+    lineHeight: 21,
   },
   bottomBar: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
+    bottom: 0,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
     paddingHorizontal: 16,
     paddingTop: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 8,
   },
-  primaryActionButton: {
+  ownerActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  editBtn: {
+    flex: 2,
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: '#0A2540',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#0A2540',
-    paddingVertical: 14,
-    borderRadius: 14,
   },
-  primaryActionButtonText: {
+  editBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
   },
-  ownRequestContainer: {
+  deleteBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
   },
-  ownRequestBadge: {
+  deleteBtnText: {
+    color: '#DC2626',
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  contactBtn: {
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: '#0A2540',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
+    justifyContent: 'center',
+    gap: 8,
   },
-  ownRequestBadgeText: {
-    color: '#1D4ED8',
+  contactBtnText: {
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },

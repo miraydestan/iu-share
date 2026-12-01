@@ -1,8 +1,11 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Modal,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,1687 +16,773 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { useFavorites } from '@/context/favorites-context';
+import { getErrorMessage } from '@/services/api-error';
 import {
-  CATEGORIES,
-  MOCK_LISTINGS,
-  getFavoriteCount,
-  getFavorites,
-  isItemFavorite,
-  subscribeBorrowRequests,
-  subscribeFavorites,
-  toggleFavorite,
-} from '@/constants/mock-data';
+  BORROW_SORT_OPTIONS,
+  formatTurkishDate,
+  getCategoryIcon,
+  getCategoryLabel,
+  getSortLabel,
+  LISTING_CATEGORIES,
+} from '@/services/listing-mapper';
+import { listingService } from '@/services/listing-service';
+import { listingsRefreshBus } from '@/services/listings-refresh-bus';
+import type {
+  BackendListingCategory,
+  ListingSortBy,
+  ListingSummaryDto,
+} from '@/types/api';
 
-export type BorrowStatusFilter = 'Tümü' | 'Aktif';
-export type BorrowDurationFilter = 'Tümü' | 'Kısa süreli' | 'Uzun süreli';
-export type BorrowSortOption =
-  | 'Önerilen'
-  | 'En yeni'
-  | 'Süreye göre (kısadan uzuna)';
-
-const SORT_OPTIONS: BorrowSortOption[] = [
-  'Önerilen',
-  'En yeni',
-  'Süreye göre (kısadan uzuna)',
-];
-
-const STATUS_OPTIONS: BorrowStatusFilter[] = ['Tümü', 'Aktif'];
-const DURATION_OPTIONS: BorrowDurationFilter[] = [
-  'Tümü',
-  'Kısa süreli',
-  'Uzun süreli',
-];
-
-// Süre çözümleme yardımcısı (gün cinsine dönüştürür)
-function parseDurationDays(durationStr?: string): number {
-  if (!durationStr) return 999;
-  const lower = durationStr.toLowerCase();
-  const match = lower.match(/\d+/);
-  const num = match ? parseInt(match[0], 10) : 1;
-  if (lower.includes('ay')) return num * 30;
-  if (lower.includes('hafta')) return num * 7;
-  if (lower.includes('gün')) return num;
-  return num;
-}
+const PAGE_SIZE = 20;
 
 export default function BorrowRequestsScreen() {
   const insets = useSafeAreaInsets();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategories, setSelectedCategories] = useState<string[]>(['Tümü']);
-  const [statusFilter, setStatusFilter] = useState<BorrowStatusFilter>('Tümü');
-  const [durationFilter, setDurationFilter] =
-    useState<BorrowDurationFilter>('Tümü');
-  const [sortOption, setSortOption] = useState<BorrowSortOption>('Önerilen');
-  const [favorites, setFavorites] = useState<Record<string, boolean>>(getFavorites());
-  const [, setListingsVersion] = useState(0);
+  const { isFavorite, isToggling, toggleFavorite } = useFavorites();
 
-  // Modallar
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<BackendListingCategory | null>(null);
+  const [locationFilter, setLocationFilter] = useState('');
+  const [sortBy, setSortBy] = useState<ListingSortBy>('newest');
+
+  const [items, setItems] = useState<ListingSummaryDto[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isSortModalOpen, setIsSortModalOpen] = useState(false);
-
-  // Taslak (Draft) filtre state'leri
-  const [draftCategories, setDraftCategories] = useState<string[]>(['Tümü']);
-  const [draftStatus, setDraftStatus] = useState<BorrowStatusFilter>('Tümü');
-  const [draftDuration, setDraftDuration] =
-    useState<BorrowDurationFilter>('Tümü');
-  const [draftSearchQuery, setDraftSearchQuery] = useState('');
+  const [draftCategory, setDraftCategory] = useState<BackendListingCategory | null>(null);
+  const [draftLocation, setDraftLocation] = useState('');
 
   useEffect(() => {
-    const unsubFav = subscribeFavorites(() => {
-      setFavorites(getFavorites());
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    return listingsRefreshBus.subscribe(() => {
+      setRefreshTick((t) => t + 1);
     });
-    const unsubReq = subscribeBorrowRequests(() => {
-      setListingsVersion((v) => v + 1);
-    });
-    return () => {
-      unsubFav();
-      unsubReq();
-    };
   }, []);
 
-  const openFilterModal = () => {
-    setDraftCategories([...selectedCategories]);
-    setDraftStatus(statusFilter);
-    setDraftDuration(durationFilter);
-    setDraftSearchQuery(searchQuery);
-    setIsFilterModalOpen(true);
-  };
+  const fetchBorrowNeeds = useCallback(
+    async (targetPage: number, mode: 'replace' | 'append' | 'refresh') => {
+      if (mode === 'replace') setIsLoading(true);
+      else if (mode === 'append') setIsLoadingMore(true);
+      else setIsRefreshing(true);
+      setErrorMessage(null);
 
-  const handleToggleDraftCategory = (catLabel: string) => {
-    if (catLabel === 'Tümü') {
-      setDraftCategories(['Tümü']);
-      return;
-    }
+      try {
+        const res = await listingService.getListings({
+          page: targetPage,
+          pageSize: PAGE_SIZE,
+          type: 'BorrowNeed',
+          category: selectedCategory ?? undefined,
+          location: locationFilter.trim() || undefined,
+          search: debouncedSearch || undefined,
+          sortBy,
+        });
 
-    let updated = draftCategories.filter((c) => c !== 'Tümü');
-    if (updated.includes(catLabel)) {
-      updated = updated.filter((c) => c !== catLabel);
-      if (updated.length === 0) {
-        updated = ['Tümü'];
+        setItems((prev) => (mode === 'append' ? [...prev, ...res.items] : res.items));
+        setPage(res.page);
+        setTotalCount(res.totalCount);
+        setHasNextPage(res.hasNextPage);
+      } catch (err) {
+        setErrorMessage(getErrorMessage(err, 'Ödünç talepleri yüklenemedi.'));
+      } finally {
+        setIsLoading(false);
+        setIsLoadingMore(false);
+        setIsRefreshing(false);
       }
-    } else {
-      updated.push(catLabel);
-    }
-    setDraftCategories(updated);
-  };
+    },
+    [selectedCategory, locationFilter, debouncedSearch, sortBy]
+  );
 
-  const handleResetDraftFilters = () => {
-    setDraftCategories(['Tümü']);
-    setDraftStatus('Tümü');
-    setDraftDuration('Tümü');
-    setDraftSearchQuery('');
-  };
-
-  const handleApplyFilters = () => {
-    setSelectedCategories(draftCategories);
-    setStatusFilter(draftStatus);
-    setDurationFilter(draftDuration);
-    setSearchQuery(draftSearchQuery);
-    setIsFilterModalOpen(false);
-  };
-
-  const handleClearAllActiveFilters = () => {
-    setSelectedCategories(['Tümü']);
-    setStatusFilter('Tümü');
-    setDurationFilter('Tümü');
-    setSearchQuery('');
-  };
-
-  const removeSingleCategory = (catLabel: string) => {
-    const updated = selectedCategories.filter((c) => c !== catLabel);
-    if (updated.length === 0) {
-      setSelectedCategories(['Tümü']);
-    } else {
-      setSelectedCategories(updated);
-    }
-  };
-
-  // Aktif filtre sayısı
-  const isAllCategoriesSelected =
-    selectedCategories.length === 0 ||
-    (selectedCategories.length === 1 && selectedCategories[0] === 'Tümü');
-  const categoryFilterCount = isAllCategoriesSelected ? 0 : selectedCategories.length;
-  const statusFilterCount = statusFilter !== 'Tümü' ? 1 : 0;
-  const durationFilterCount = durationFilter !== 'Tümü' ? 1 : 0;
-  const searchFilterCount = searchQuery.trim() !== '' ? 1 : 0;
-  const activeFiltersCount =
-    categoryFilterCount + statusFilterCount + durationFilterCount + searchFilterCount;
-
-  // Filtrele kontrolü altındaki özet metin
-  let filterSummaryText = 'Tümü';
-  if (activeFiltersCount > 0) {
-    if (
-      categoryFilterCount > 0 &&
-      statusFilterCount === 0 &&
-      durationFilterCount === 0 &&
-      searchFilterCount === 0
-    ) {
-      filterSummaryText =
-        selectedCategories.length === 1
-          ? selectedCategories[0]
-          : `${selectedCategories.length} Kategori`;
-    } else if (activeFiltersCount === 1) {
-      if (statusFilterCount > 0) filterSummaryText = `Durum: ${statusFilter}`;
-      else if (durationFilterCount > 0) filterSummaryText = durationFilter;
-      else if (searchFilterCount > 0) filterSummaryText = `"${searchQuery.trim()}"`;
-    } else {
-      filterSummaryText = `${activeFiltersCount} filtre seçili`;
-    }
-  }
-
-  // Yalnızca ODUNC_TALEBI tipindeki talepler filtrelenir
-  const filteredRequests = MOCK_LISTINGS.filter((item) => {
-    if (item.type !== 'ODUNC_TALEBI') return false;
-
-    // 1. Kategori filtresi (OR mantığı)
-    const matchesCategory =
-      isAllCategoriesSelected ||
-      selectedCategories.some((cat) => {
-        const itemCat = item.category.trim().toLocaleLowerCase('tr-TR');
-        const filterCat = cat.trim().toLocaleLowerCase('tr-TR');
-        return itemCat === filterCat;
-      });
-    if (!matchesCategory) return false;
-
-    // 2. Durum filtresi
-    if (statusFilter === 'Aktif') {
-      const isItemActive = (item.status || 'Aktif') === 'Aktif';
-      if (!isItemActive) return false;
-    }
-
-    // 3. Süre filtresi (Kısa süreli: <= 3 gün, Uzun süreli: > 3 gün)
-    if (durationFilter === 'Kısa süreli') {
-      const days = parseDurationDays(item.duration);
-      if (days > 3) return false;
-    } else if (durationFilter === 'Uzun süreli') {
-      const days = parseDurationDays(item.duration);
-      if (days <= 3) return false;
-    }
-
-    // 4. Arama filtresi (Başlık ve Açıklamada arama)
-    const query = searchQuery.trim().toLocaleLowerCase('tr-TR');
-    if (query !== '') {
-      const titleMatch = item.title.toLocaleLowerCase('tr-TR').includes(query);
-      const noticeMatch =
-        item.borrowNotice &&
-        item.borrowNotice.toLocaleLowerCase('tr-TR').includes(query);
-      const locationMatch = item.location.toLocaleLowerCase('tr-TR').includes(query);
-      if (!titleMatch && !noticeMatch && !locationMatch) return false;
-    }
-
-    return true;
-  });
-
-  // Sıralama mantığı
-  const sortedRequests = [...filteredRequests].sort((a, b) => {
-    if (sortOption === 'En yeni') {
-      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : parseInt(a.id, 10);
-      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : parseInt(b.id, 10);
-      if (!isNaN(dateA) && !isNaN(dateB)) {
-        return dateB - dateA;
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void fetchBorrowNeeds(1, 'replace');
       }
-      return b.id.localeCompare(a.id);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchBorrowNeeds, refreshTick]);
+
+  const handleToggleFavorite = async (listingId: string) => {
+    try {
+      await toggleFavorite(listingId);
+    } catch (err) {
+      Alert.alert('Favori Güncellenemedi', getErrorMessage(err));
     }
-
-    if (sortOption === 'Süreye göre (kısadan uzuna)') {
-      const daysA = parseDurationDays(a.duration);
-      const daysB = parseDurationDays(b.duration);
-      return daysA - daysB;
-    }
-
-    // Önerilen
-    return 0;
-  });
-
-  const favoriteCount = getFavoriteCount(favorites);
-
-  const handleCreateRequest = () => {
-    router.push('/create-borrow-request');
   };
+
+  const activeFiltersCount = (selectedCategory ? 1 : 0) + (locationFilter.trim() ? 1 : 0);
 
   return (
     <View style={styles.screenContainer}>
       <StatusBar style="dark" />
 
-      {/* Kaydırılabilir İçerik */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
+        <View style={styles.headerTextGroup}>
+          <Text style={styles.headerTitle}>Ödünç Talepleri</Text>
+          <Text style={styles.headerSubtitle}>
+            Kampüsteki öğrencilerin kısa süreli ödünç eşya ilanları ({totalCount})
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={styles.createButton}
+          onPress={() => router.push('/create-borrow-request')}
+          activeOpacity={0.85}>
+          <AppIcon name="plus" size={16} color="#FFFFFF" />
+          <Text style={styles.createButtonText}>Talep Aç</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
-          {
-            paddingTop: Math.max(insets.top + 8, 16),
-            paddingBottom: Math.max(insets.bottom + 88, 100),
-          },
+          { paddingBottom: Math.max(insets.bottom + 92, 108) },
         ]}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled">
-        {/* 1. Üst Başlık */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>Ödünç</Text>
-            <Text style={styles.headerSubtitle}>
-              İstanbul Üniversitesi kampüs içi yardımlaşma ve paylaşım
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.headerIconButton}
-            onPress={() => router.push('/favorites')}
-            activeOpacity={0.7}
-            accessibilityLabel="Favorilerim">
-            <AppIcon
-              name={favoriteCount > 0 ? 'heart.fill' : 'heart'}
-              size={18}
-              color={favoriteCount > 0 ? '#EF4444' : '#64748B'}
-            />
-            {favoriteCount > 0 && (
-              <View style={styles.favoriteBadge}>
-                <Text style={styles.favoriteBadgeText}>{favoriteCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* 2. Bilgilendirme Kutusu */}
-        <View style={styles.infoBox}>
-          <View style={styles.infoHeaderRow}>
-            <View style={styles.infoIconWrapper}>
-              <AppIcon name="handshake" size={15} color="#0A2540" />
-            </View>
-            <Text style={styles.infoTitle}>Kampüste paylaş, birlikte faydalan.</Text>
-          </View>
-          <Text style={styles.infoDescription}>
-            İhtiyacın olan ürünü ödünç istemek için talep oluştur. Bir başka İstanbul Üniversitesi öğrencisinin talebine yardımcı olmak için ilanları incele.
-          </Text>
-        </View>
-
-        {/* 3. Belirgin “Ödünç Talebi Oluştur” Butonu */}
-        <TouchableOpacity
-          style={styles.prominentCreateButton}
-          onPress={handleCreateRequest}
-          activeOpacity={0.85}
-          accessibilityLabel="Ödünç Talebi Oluştur"
-          accessibilityRole="button">
-          <View style={styles.prominentCreateIconCircle}>
-            <AppIcon name="plus" size={18} color="#FFFFFF" />
-          </View>
-          <Text style={styles.prominentCreateButtonText}>
-            Ödünç Talebi Oluştur
-          </Text>
-        </TouchableOpacity>
-
-        {/* 3. Filtrele ve Sıralama Kontrolleri */}
-        <View style={styles.controlsRow}>
-          {/* Filtrele Butonu */}
-          <TouchableOpacity
-            style={[
-              styles.controlCard,
-              activeFiltersCount > 0 && styles.controlCardActive,
-            ]}
-            onPress={openFilterModal}
-            activeOpacity={0.75}
-            accessibilityLabel="Filtrele">
-            <View style={styles.controlTopRow}>
-              <View style={styles.controlTitleGroup}>
-                <AppIcon
-                  name="sliders-horizontal"
-                  size={15}
-                  color={activeFiltersCount > 0 ? '#0A2540' : '#475569'}
-                />
-                <Text
-                  style={[
-                    styles.controlTitleText,
-                    activeFiltersCount > 0 && styles.controlTitleTextActive,
-                  ]}>
-                  Filtrele
-                </Text>
-              </View>
-              <View style={styles.controlTrailingGroup}>
-                {activeFiltersCount > 0 && (
-                  <View style={styles.filterCountBadge}>
-                    <Text style={styles.filterCountBadgeText}>
-                      {activeFiltersCount}
-                    </Text>
-                  </View>
-                )}
-                <AppIcon name="chevron.down" size={12} color="#94A3B8" />
-              </View>
-            </View>
-            <Text
-              style={[
-                styles.controlValueText,
-                activeFiltersCount > 0 && styles.controlValueTextActive,
-              ]}
-              numberOfLines={1}>
-              {filterSummaryText}
-            </Text>
-          </TouchableOpacity>
-
-          {/* Sıralama Butonu */}
-          <TouchableOpacity
-            style={[
-              styles.controlCard,
-              sortOption !== 'Önerilen' && styles.controlCardActive,
-            ]}
-            onPress={() => setIsSortModalOpen(true)}
-            activeOpacity={0.75}
-            accessibilityLabel="Sıralama">
-            <View style={styles.controlTopRow}>
-              <View style={styles.controlTitleGroup}>
-                <AppIcon
-                  name="arrow-up-down"
-                  size={15}
-                  color={sortOption !== 'Önerilen' ? '#0A2540' : '#475569'}
-                />
-                <Text
-                  style={[
-                    styles.controlTitleText,
-                    sortOption !== 'Önerilen' && styles.controlTitleTextActive,
-                  ]}>
-                  Sıralama
-                </Text>
-              </View>
-              <View style={styles.controlTrailingGroup}>
-                <AppIcon name="chevron.down" size={12} color="#94A3B8" />
-              </View>
-            </View>
-            <Text
-              style={[
-                styles.controlValueText,
-                sortOption !== 'Önerilen' && styles.controlValueTextActive,
-              ]}
-              numberOfLines={1}>
-              {sortOption}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* 3.1 Aktif Filtre Hapları (Pills) */}
-        {activeFiltersCount > 0 && (
-          <View style={styles.activePillsContainer}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.activePillsScroll}>
-              {!isAllCategoriesSelected &&
-                selectedCategories.map((catLabel) => (
-                  <TouchableOpacity
-                    key={catLabel}
-                    style={styles.activePill}
-                    onPress={() => removeSingleCategory(catLabel)}
-                    activeOpacity={0.7}>
-                    <Text style={styles.activePillText}>{catLabel}</Text>
-                    <View style={styles.activePillClose}>
-                      <Text style={styles.activePillCloseText}>✕</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-
-              {statusFilter !== 'Tümü' && (
-                <TouchableOpacity
-                  style={styles.activePill}
-                  onPress={() => setStatusFilter('Tümü')}
-                  activeOpacity={0.7}>
-                  <Text style={styles.activePillText}>Durum: {statusFilter}</Text>
-                  <View style={styles.activePillClose}>
-                    <Text style={styles.activePillCloseText}>✕</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {durationFilter !== 'Tümü' && (
-                <TouchableOpacity
-                  style={styles.activePill}
-                  onPress={() => setDurationFilter('Tümü')}
-                  activeOpacity={0.7}>
-                  <Text style={styles.activePillText}>{durationFilter}</Text>
-                  <View style={styles.activePillClose}>
-                    <Text style={styles.activePillCloseText}>✕</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {searchQuery.trim() !== '' && (
-                <TouchableOpacity
-                  style={styles.activePill}
-                  onPress={() => setSearchQuery('')}
-                  activeOpacity={0.7}>
-                  <Text style={styles.activePillText}>
-                    Ara: &ldquo;{searchQuery.trim()}&rdquo;
-                  </Text>
-                  <View style={styles.activePillClose}>
-                    <Text style={styles.activePillCloseText}>✕</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={styles.clearAllPill}
-                onPress={handleClearAllActiveFilters}
-                activeOpacity={0.7}>
-                <Text style={styles.clearAllPillText}>Tümünü Temizle</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        )}
-
-        {/* 4. Öğrencilerin Ödünç Talepleri Başlığı ve Sayaç */}
-        <View style={styles.sectionHeaderRow}>
-          <View style={styles.sectionTitleWithBadge}>
-            <Text style={styles.sectionHeaderTitle}>Öğrencilerin Ödünç Talepleri</Text>
-            <View style={styles.badgeCount}>
-              <Text style={styles.badgeCountText}>
-                {sortedRequests.length} Talep
-              </Text>
-            </View>
-          </View>
-          {activeFiltersCount > 0 && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleClearAllActiveFilters}>
-              <Text style={styles.resetFiltersText}>Filtreleri Sıfırla</Text>
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void fetchBorrowNeeds(1, 'refresh')}
+          />
+        }>
+        <View style={styles.searchContainer}>
+          <AppIcon name="search" size={16} color="#94A3B8" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Ödünç taleplerinde ara..."
+            placeholderTextColor="#94A3B8"
+            value={searchInput}
+            onChangeText={setSearchInput}
+          />
+          {searchInput.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchInput('')}>
+              <AppIcon name="close" size={14} color="#64748B" />
             </TouchableOpacity>
           )}
         </View>
 
-        {/* 5. Ödünç Talep Kartları (Tek Sütunlu Yatay Kart Düzeni) */}
-        <View style={styles.requestsContainer}>
-          {sortedRequests.length === 0 ? (
-            <View style={styles.emptyStateContainer}>
-              <View style={styles.emptyIconCircle}>
-                <AppIcon name="search" size={28} color="#94A3B8" />
-              </View>
-              <Text style={styles.emptyStateTitle}>
-                Henüz ödünç talebi bulunmuyor
-              </Text>
-              <Text style={styles.emptyStateSubtext}>
-                {activeFiltersCount > 0
-                  ? 'Seçtiğiniz filtrelere uygun ödünç talebi bulunamadı. Filtreleri değiştirerek veya temizleyerek tekrar deneyebilirsiniz.'
-                  : 'Kampüste şu anda bu kriterlerde aktif bir talep bulunmuyor. İhtiyacın varsa ilk talebi sen oluşturabilirsin.'}
-              </Text>
-              <View style={styles.emptyActionsRow}>
-                {activeFiltersCount > 0 && (
-                  <TouchableOpacity
-                    style={styles.emptySecondaryButton}
-                    onPress={handleClearAllActiveFilters}
-                    activeOpacity={0.8}>
-                    <Text style={styles.emptySecondaryButtonText}>
-                      Filtreleri Temizle
-                    </Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  style={styles.emptyPrimaryButton}
-                  activeOpacity={0.85}
-                  onPress={handleCreateRequest}>
-                  <Text style={styles.emptyPrimaryButtonText}>
-                    + Yeni Talep Oluştur
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            sortedRequests.map((request) => {
-              const isFavorite = isItemFavorite(request, favorites);
+        <View style={styles.controlsRow}>
+          <TouchableOpacity
+            style={[styles.controlCard, activeFiltersCount > 0 && styles.controlCardActive]}
+            onPress={() => {
+              setDraftCategory(selectedCategory);
+              setDraftLocation(locationFilter);
+              setIsFilterModalOpen(true);
+            }}>
+            <Text style={styles.controlLabel}>
+              Filtrele {activeFiltersCount > 0 ? `(${activeFiltersCount})` : ''}
+            </Text>
+            <Text style={styles.controlSub} numberOfLines={1}>
+              {selectedCategory ? getCategoryLabel(selectedCategory) : 'Tümü'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.controlCard} onPress={() => setIsSortModalOpen(true)}>
+            <Text style={styles.controlLabel}>Sırala</Text>
+            <Text style={styles.controlSub} numberOfLines={1}>
+              {getSortLabel(sortBy)}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {isLoading ? (
+          <View style={styles.stateBox}>
+            <ActivityIndicator size="large" color="#0A2540" />
+            <Text style={styles.stateText}>Ödünç talepleri yükleniyor...</Text>
+          </View>
+        ) : errorMessage ? (
+          <View style={styles.stateBox}>
+            <Text style={styles.errorTitle}>Yükleme Hatası</Text>
+            <Text style={styles.stateText}>{errorMessage}</Text>
+            <TouchableOpacity
+              style={styles.retryBtn}
+              onPress={() => void fetchBorrowNeeds(1, 'replace')}>
+              <Text style={styles.retryBtnText}>Tekrar Dene</Text>
+            </TouchableOpacity>
+          </View>
+        ) : items.length === 0 ? (
+          <View style={styles.stateBox}>
+            <AppIcon
+              name={activeFiltersCount > 0 || debouncedSearch.length > 0 ? 'search' : 'handshake'}
+              size={30}
+              color="#94A3B8"
+            />
+            <Text style={styles.emptyTitle}>
+              {activeFiltersCount > 0 || debouncedSearch.length > 0
+                ? 'Aramanıza uygun ödünç talebi yok'
+                : 'Henüz aktif ödünç talebi yok'}
+            </Text>
+            <Text style={styles.stateText}>
+              {activeFiltersCount > 0 || debouncedSearch.length > 0
+                ? 'Farklı anahtar kelimeler deneyebilir veya filtreleri temizleyebilirsiniz.'
+                : 'Kısa süreli bir eşyaya ihtiyacın varsa hemen yeni ödünç talebi ilanı oluşturabilirsin.'}
+            </Text>
+            {activeFiltersCount > 0 || debouncedSearch.length > 0 ? (
+              <TouchableOpacity
+                style={styles.retryBtn}
+                onPress={() => {
+                  setSearchInput('');
+                  setDebouncedSearch('');
+                  setSelectedCategory(null);
+                  setLocationFilter('');
+                }}>
+                <Text style={styles.retryBtnText}>Filtreleri Temizle</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.retryBtn}
+                onPress={() => router.push('/create-borrow-request')}>
+                <Text style={styles.retryBtnText}>Ödünç Talebi Oluştur</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : (
+          <>
+            {items.map((item) => {
+              const fav = isFavorite(item.id);
+              const toggling = isToggling(item.id);
+              const dateLabel = formatTurkishDate(item.createdAtUtc);
 
               return (
                 <TouchableOpacity
-                  key={request.id}
-                  style={styles.horizontalCard}
+                  key={item.id}
+                  style={styles.card}
+                  activeOpacity={0.8}
                   onPress={() =>
-                    router.push({
-                      pathname: '/borrow-request/[id]',
-                      params: { id: request.id },
-                    })
-                  }
-                  activeOpacity={0.85}
-                  accessibilityLabel={`${request.title}, ${request.category}`}>
-                  {/* Sol Taraf: İkon / Görsel Alanı (~108px Sabit Genişlik) */}
-                  <View
-                    style={[
-                      styles.cardImageWrapper,
-                      { backgroundColor: request.cardColor || '#F8FAFC' },
-                    ]}>
-                    <View style={styles.borrowBadge}>
-                      <Text style={styles.borrowBadgeText}>ÖDÜNÇ TALEBİ</Text>
+                    router.push({ pathname: '/borrow-request/[id]', params: { id: item.id } })
+                  }>
+                  <View style={styles.cardHeaderRow}>
+                    <View style={styles.badgePill}>
+                      <AppIcon name={getCategoryIcon(item.category)} size={12} color="#B45309" />
+                      <Text style={styles.badgePillText}>
+                        ÖDÜNÇ • {getCategoryLabel(item.category)}
+                      </Text>
                     </View>
-                    <AppIcon name={request.icon} size={36} color="#0A2540" />
+                    <TouchableOpacity
+                      disabled={toggling}
+                      onPress={() => void handleToggleFavorite(item.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <AppIcon
+                        name={fav ? 'heart.fill' : 'heart'}
+                        size={17}
+                        color={fav ? '#EF4444' : '#94A3B8'}
+                      />
+                    </TouchableOpacity>
                   </View>
 
-                  {/* Sağ / Orta Bölüm: Bilgiler (Fiyat Yoktur) */}
-                  <View style={styles.cardDetailsWrapper}>
-                    {/* Üst Satır: Kategori (Sol) & Durum + Kalp (Sağ) */}
-                    <View style={styles.cardTopRow}>
-                      <View style={styles.categoryBadge}>
-                        <Text style={styles.categoryBadgeText} numberOfLines={1}>
-                          {request.category}
-                        </Text>
-                      </View>
+                  <Text style={styles.cardTitle}>{item.title}</Text>
 
-                      <View style={styles.topRightGroup}>
-                        <View style={styles.statusBadge}>
-                          <View style={styles.statusDot} />
-                          <Text style={styles.statusBadgeText}>
-                            {request.status || 'Aktif'}
-                          </Text>
-                        </View>
-
-                        <TouchableOpacity
-                          style={styles.cardFavoriteButton}
-                          activeOpacity={0.7}
-                          onPress={() => toggleFavorite(request.id, request.type)}
-                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                          accessibilityLabel={
-                            isFavorite
-                              ? 'Favorilerden Çıkar'
-                              : 'Favorilere Ekle'
-                          }>
-                          <AppIcon
-                            name={isFavorite ? 'heart.fill' : 'heart'}
-                            size={16}
-                            color="#EF4444"
-                          />
-                        </TouchableOpacity>
+                  <View style={styles.metaGrid}>
+                    {item.durationText && (
+                      <View style={styles.metaPill}>
+                        <AppIcon name="clock" size={12} color="#0A2540" />
+                        <Text style={styles.metaPillText}>Süre: {item.durationText}</Text>
                       </View>
+                    )}
+                    <View style={styles.metaPill}>
+                      <AppIcon name="location" size={12} color="#0A2540" />
+                      <Text style={styles.metaPillText}>{item.location}</Text>
                     </View>
+                  </View>
 
-                    {/* Başlık (En fazla 2 satır) */}
-                    <Text
-                      style={styles.cardTitle}
-                      numberOfLines={2}
-                      ellipsizeMode="tail">
-                      {request.title}
+                  <View style={styles.cardFooter}>
+                    <Text style={styles.ownerText}>
+                      {item.owner.fullName}
+                      {item.owner.faculty ? ` • ${item.owner.faculty}` : ''}
                     </Text>
-
-                    {/* Açıklama Özeti (En fazla 2 satır) */}
-                    <Text
-                      style={styles.cardNotice}
-                      numberOfLines={2}
-                      ellipsizeMode="tail">
-                      {request.borrowNotice ||
-                        'Öğrencinin bu ürün veya kaynağa ihtiyacı var.'}
-                    </Text>
-
-                    {/* Alt Bölüm: Süre ve Konum Bilgileri */}
-                    <View style={styles.metaRow}>
-                      {request.duration && (
-                        <View style={styles.durationBadge}>
-                          <AppIcon name="clock" size={10} color="#475569" />
-                          <Text style={styles.durationText}>
-                            Süre: {request.duration}
-                          </Text>
-                        </View>
-                      )}
-
-                      <View style={styles.locationBadge}>
-                        <AppIcon name="location" size={10} color="#64748B" />
-                        <Text style={styles.locationText} numberOfLines={1}>
-                          {request.location}
-                        </Text>
-                      </View>
-
-                      <View style={styles.userBadge}>
-                        <AppIcon name="user" size={10} color="#64748B" />
-                        <Text style={styles.userText} numberOfLines={1}>
-                          {request.userName}
-                        </Text>
-                      </View>
-                    </View>
+                    {dateLabel && <Text style={styles.dateText}>{dateLabel}</Text>}
                   </View>
                 </TouchableOpacity>
               );
-            })
-          )}
-        </View>
+            })}
+
+            {hasNextPage && (
+              <TouchableOpacity
+                style={styles.loadMoreBtn}
+                disabled={isLoadingMore}
+                onPress={() => void fetchBorrowNeeds(page + 1, 'append')}>
+                {isLoadingMore ? (
+                  <ActivityIndicator color="#0A2540" />
+                ) : (
+                  <Text style={styles.loadMoreBtnText}>Daha Fazla Yükle</Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </>
+        )}
       </ScrollView>
 
-      {/* 6. Filtreleme Modalı (Ödünç Taleplerine Özel) */}
+      {/* Filtreleme Modalı */}
       <Modal
         visible={isFilterModalOpen}
         animationType="slide"
-        transparent={true}
+        transparent
         onRequestClose={() => setIsFilterModalOpen(false)}>
         <View style={styles.modalBackdrop}>
-          <TouchableOpacity
-            style={styles.modalDismissArea}
-            activeOpacity={1}
-            onPress={() => setIsFilterModalOpen(false)}
-          />
-          <View
-            style={[
-              styles.filterModalContainer,
-              { paddingBottom: Math.max(insets.bottom, 16) },
-            ]}>
-            <View style={styles.modalHandleBar} />
-
-            <View style={styles.modalHeaderRow}>
-              <View style={styles.modalHeaderTitleGroup}>
-                <AppIcon name="sliders-horizontal" size={18} color="#0A2540" />
-                <Text style={styles.modalTitle}>Talepleri Filtrele</Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setIsFilterModalOpen(false)}
-                style={styles.modalCloseButton}
-                activeOpacity={0.7}
-                accessibilityLabel="Kapat">
-                <Text style={styles.modalCloseText}>✕</Text>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Ödünç Taleplerini Filtrele</Text>
+              <TouchableOpacity onPress={() => setIsFilterModalOpen(false)}>
+                <AppIcon name="close" size={20} color="#475569" />
               </TouchableOpacity>
             </View>
 
-            <ScrollView
-              style={styles.filterModalScrollView}
-              contentContainerStyle={styles.filterModalScrollContent}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled">
-              {/* Bölüm 1: Kategori Filtresi (Çoklu Seçim & Kaydırılabilir) */}
-              <View style={styles.filterSection}>
-                <View style={styles.filterSectionHeader}>
-                  <Text style={styles.filterSectionTitle}>Kategori</Text>
-                  <Text style={styles.filterSectionSubtitle}>
-                    Çoklu seçim yapılabilir
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalSectionLabel}>Kategori</Text>
+              <View style={styles.chipGrid}>
+                <TouchableOpacity
+                  style={[styles.chip, draftCategory === null && styles.chipSelected]}
+                  onPress={() => setDraftCategory(null)}>
+                  <Text style={[styles.chipText, draftCategory === null && styles.chipTextSelected]}>
+                    Tümü
                   </Text>
-                </View>
-
-                <View style={styles.categoriesScrollBox}>
-                  <ScrollView
-                    nestedScrollEnabled={true}
-                    showsVerticalScrollIndicator={true}
-                    style={styles.categoriesInnerScroll}>
-                    {CATEGORIES.map((cat) => {
-                      const isSelected =
-                        cat.label === 'Tümü'
-                          ? draftCategories.includes('Tümü')
-                          : draftCategories.includes(cat.label);
-
-                      return (
-                        <TouchableOpacity
-                          key={cat.id}
-                          style={[
-                            styles.categoryOptionRow,
-                            isSelected && styles.categoryOptionRowSelected,
-                          ]}
-                          onPress={() => handleToggleDraftCategory(cat.label)}
-                          activeOpacity={0.7}>
-                          <View style={styles.categoryOptionLeft}>
-                            <AppIcon
-                              name={cat.icon}
-                              size={15}
-                              color={isSelected ? '#0A2540' : '#64748B'}
-                            />
-                            <Text
-                              style={[
-                                styles.categoryOptionName,
-                                isSelected && styles.categoryOptionNameSelected,
-                              ]}>
-                              {cat.label}
-                            </Text>
-                          </View>
-                          <View
-                            style={[
-                              styles.categoryCheckbox,
-                              isSelected && styles.categoryCheckboxSelected,
-                            ]}>
-                            {isSelected && (
-                              <AppIcon name="check" size={12} color="#FFFFFF" />
-                            )}
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              </View>
-
-              {/* Bölüm 2: Talep Durumu Filtresi */}
-              <View style={styles.filterSection}>
-                <Text style={styles.filterSectionTitle}>Talep Durumu</Text>
-                <View style={styles.segmentedOptionsRow}>
-                  {STATUS_OPTIONS.map((opt) => {
-                    const isSelected = draftStatus === opt;
-                    return (
-                      <TouchableOpacity
-                        key={opt}
-                        style={[
-                          styles.segmentButton,
-                          isSelected && styles.segmentButtonSelected,
-                        ]}
-                        onPress={() => setDraftStatus(opt)}
-                        activeOpacity={0.75}>
-                        <Text
-                          style={[
-                            styles.segmentButtonText,
-                            isSelected && styles.segmentButtonTextSelected,
-                          ]}>
-                          {opt}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Bölüm 3: İhtiyaç Süresi Filtresi */}
-              <View style={styles.filterSection}>
-                <Text style={styles.filterSectionTitle}>İhtiyaç Süresi</Text>
-                <View style={styles.segmentedOptionsRow}>
-                  {DURATION_OPTIONS.map((opt) => {
-                    const isSelected = draftDuration === opt;
-                    return (
-                      <TouchableOpacity
-                        key={opt}
-                        style={[
-                          styles.segmentButton,
-                          isSelected && styles.segmentButtonSelected,
-                        ]}
-                        onPress={() => setDraftDuration(opt)}
-                        activeOpacity={0.75}>
-                        <Text
-                          style={[
-                            styles.segmentButtonText,
-                            isSelected && styles.segmentButtonTextSelected,
-                          ]}>
-                          {opt}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Bölüm 4: Başlık ve Açıklamada Ara */}
-              <View style={styles.filterSection}>
-                <Text style={styles.filterSectionTitle}>
-                  Talep Başlığında veya Açıklamasında Ara
-                </Text>
-                <View style={styles.modalSearchBox}>
-                  <AppIcon name="search" size={16} color="#94A3B8" />
-                  <TextInput
-                    style={styles.modalSearchTextInput}
-                    placeholder="Örn: Laptop, Çizim Masası, Not..."
-                    placeholderTextColor="#94A3B8"
-                    value={draftSearchQuery}
-                    onChangeText={setDraftSearchQuery}
-                    returnKeyType="search"
-                  />
-                  {draftSearchQuery.length > 0 && (
+                </TouchableOpacity>
+                {LISTING_CATEGORIES.map((cat) => {
+                  const selected = draftCategory === cat.value;
+                  return (
                     <TouchableOpacity
-                      onPress={() => setDraftSearchQuery('')}
-                      style={styles.modalSearchClear}>
-                      <Text style={styles.modalSearchClearText}>✕</Text>
+                      key={cat.value}
+                      style={[styles.chip, selected && styles.chipSelected]}
+                      onPress={() => setDraftCategory(selected ? null : cat.value)}>
+                      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                        {cat.label}
+                      </Text>
                     </TouchableOpacity>
-                  )}
-                </View>
+                  );
+                })}
               </View>
+
+              <Text style={styles.modalSectionLabel}>Konum / Kampüs</Text>
+              <TextInput
+                style={styles.fullInput}
+                placeholder="Örn: Beyazıt, Avcılar..."
+                placeholderTextColor="#94A3B8"
+                value={draftLocation}
+                onChangeText={setDraftLocation}
+              />
             </ScrollView>
 
-            <View style={styles.modalFooterRow}>
+            <View style={styles.modalFooter}>
               <TouchableOpacity
-                style={styles.modalResetButton}
-                onPress={handleResetDraftFilters}
-                activeOpacity={0.75}>
-                <Text style={styles.modalResetButtonText}>Temizle</Text>
+                style={styles.resetBtn}
+                onPress={() => {
+                  setDraftCategory(null);
+                  setDraftLocation('');
+                }}>
+                <Text style={styles.resetBtnText}>Sıfırla</Text>
               </TouchableOpacity>
-
               <TouchableOpacity
-                style={styles.modalApplyButton}
-                onPress={handleApplyFilters}
-                activeOpacity={0.85}>
-                <Text style={styles.modalApplyButtonText}>Sonuçları Göster</Text>
+                style={styles.applyBtn}
+                onPress={() => {
+                  setSelectedCategory(draftCategory);
+                  setLocationFilter(draftLocation.trim());
+                  setIsFilterModalOpen(false);
+                }}>
+                <Text style={styles.applyBtnText}>Uygula</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* 7. Sıralama Modalı */}
+      {/* Sıralama Modalı */}
       <Modal
         visible={isSortModalOpen}
-        animationType="slide"
-        transparent={true}
+        animationType="fade"
+        transparent
         onRequestClose={() => setIsSortModalOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <TouchableOpacity
-            style={styles.modalDismissArea}
-            activeOpacity={1}
-            onPress={() => setIsSortModalOpen(false)}
-          />
-          <View
-            style={[
-              styles.sortModalContainer,
-              { paddingBottom: Math.max(insets.bottom, 20) },
-            ]}>
-            <View style={styles.modalHandleBar} />
-
-            <View style={styles.modalHeaderRow}>
-              <View style={styles.modalHeaderTitleGroup}>
-                <AppIcon name="arrow-up-down" size={18} color="#0A2540" />
-                <Text style={styles.modalTitle}>Sıralama Seçenekleri</Text>
-              </View>
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setIsSortModalOpen(false)}>
+          <View style={[styles.sortCard, { paddingBottom: Math.max(insets.bottom + 14, 20) }]}>
+            <Text style={styles.modalTitle}>Sıralama</Text>
+            {BORROW_SORT_OPTIONS.map((opt) => (
               <TouchableOpacity
-                onPress={() => setIsSortModalOpen(false)}
-                style={styles.modalCloseButton}
-                activeOpacity={0.7}
-                accessibilityLabel="Kapat">
-                <Text style={styles.modalCloseText}>✕</Text>
+                key={opt.value}
+                style={styles.sortRow}
+                onPress={() => {
+                  setSortBy(opt.value);
+                  setIsSortModalOpen(false);
+                }}>
+                <Text
+                  style={[
+                    styles.sortRowText,
+                    sortBy === opt.value && styles.sortRowTextSelected,
+                  ]}>
+                  {opt.label}
+                </Text>
+                {sortBy === opt.value && <AppIcon name="check" size={16} color="#0A2540" />}
               </TouchableOpacity>
-            </View>
-
-            <View style={styles.sortOptionsList}>
-              {SORT_OPTIONS.map((opt) => {
-                const isSelected = sortOption === opt;
-                return (
-                  <TouchableOpacity
-                    key={opt}
-                    style={[
-                      styles.sortOptionItem,
-                      isSelected && styles.sortOptionItemSelected,
-                    ]}
-                    onPress={() => {
-                      setSortOption(opt);
-                      setIsSortModalOpen(false);
-                    }}
-                    activeOpacity={0.7}>
-                    <Text
-                      style={[
-                        styles.sortOptionLabel,
-                        isSelected && styles.sortOptionLabelSelected,
-                      ]}>
-                      {opt}
-                    </Text>
-                    {isSelected && (
-                      <AppIcon name="check" size={16} color="#0A2540" />
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            ))}
           </View>
-        </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
 }
-
-const HORIZONTAL_PADDING = 18;
 
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
+  header: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  headerTextGroup: {
+    flex: 1,
+  },
+  headerTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: '#0A2540',
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  createButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0A2540',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 11,
+    gap: 5,
+  },
+  createButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    flexGrow: 1,
-  },
-
-  /* Header */
-  header: {
-    paddingHorizontal: HORIZONTAL_PADDING,
-    paddingBottom: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerLeft: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  headerIconButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  favoriteBadge: {
-    position: 'absolute',
-    top: -3,
-    right: -3,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#EF4444',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 3,
-  },
-  favoriteBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#0A2540',
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 3,
-    fontWeight: '400',
-  },
-
-  /* Bilgilendirme Kutusu */
-  infoBox: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    marginHorizontal: HORIZONTAL_PADDING,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 14,
-  },
-  infoHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 5,
-  },
-  infoIconWrapper: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  infoTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0A2540',
-    letterSpacing: -0.2,
-    flex: 1,
-  },
-  infoDescription: {
-    fontSize: 12,
-    color: '#64748B',
-    lineHeight: 17,
-  },
-
-  /* Belirgin Ödünç Talebi Oluştur Butonu */
-  prominentCreateButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0A2540',
-    marginHorizontal: HORIZONTAL_PADDING,
-    paddingVertical: 14,
     paddingHorizontal: 18,
-    borderRadius: 14,
-    gap: 10,
-    marginBottom: 18,
-    shadowColor: '#0A2540',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 4,
+    paddingTop: 14,
   },
-  prominentCreateIconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    justifyContent: 'center',
+  searchContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    height: 44,
+    gap: 10,
+    marginBottom: 12,
   },
-  prominentCreateButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#0F172A',
+    paddingVertical: 0,
   },
-
-  /* Kontroller (Filtrele & Sıralama) */
   controlsRow: {
     flexDirection: 'row',
     gap: 10,
-    paddingHorizontal: HORIZONTAL_PADDING,
     marginBottom: 14,
   },
   controlCard: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1.5,
+    borderRadius: 12,
+    borderWidth: 1,
     borderColor: '#E2E8F0',
-    paddingVertical: 10,
     paddingHorizontal: 12,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    paddingVertical: 10,
   },
   controlCardActive: {
     borderColor: '#0A2540',
-    backgroundColor: '#FAFCFF',
   },
-  controlTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 5,
-  },
-  controlTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  controlTitleText: {
+  controlLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#475569',
-  },
-  controlTitleTextActive: {
     color: '#0A2540',
   },
-  controlTrailingGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  filterCountBadge: {
-    backgroundColor: '#0A2540',
-    borderRadius: 9,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 5,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterCountBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  controlValueText: {
-    fontSize: 12,
+  controlSub: {
+    fontSize: 11.5,
     color: '#64748B',
-    fontWeight: '500',
+    marginTop: 2,
   },
-  controlValueTextActive: {
-    color: '#0A2540',
-    fontWeight: '600',
-  },
-
-  /* Aktif Filtre Hapları */
-  activePillsContainer: {
-    marginBottom: 14,
-  },
-  activePillsScroll: {
-    paddingHorizontal: HORIZONTAL_PADDING,
-    gap: 8,
-    alignItems: 'center',
-  },
-  activePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
-    borderWidth: 1,
-    paddingVertical: 5,
-    paddingLeft: 10,
-    paddingRight: 8,
-    borderRadius: 20,
-    gap: 6,
-  },
-  activePillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#1E40AF',
-  },
-  activePillClose: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#DBEAFE',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  activePillCloseText: {
-    fontSize: 8,
-    color: '#1E40AF',
-    fontWeight: '800',
-  },
-  clearAllPill: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-  },
-  clearAllPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#EF4444',
-  },
-
-  /* Başlık Satırı */
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: HORIZONTAL_PADDING,
-    marginBottom: 12,
-  },
-  sectionTitleWithBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sectionHeaderTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  badgeCount: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  badgeCountText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#92400E',
-  },
-  resetFiltersText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#0F4C81',
-  },
-
-  /* Talepler Listesi (Tek Sütunlu Yatay Kartlar) */
-  requestsContainer: {
-    paddingHorizontal: HORIZONTAL_PADDING,
-  },
-  horizontalCard: {
-    flexDirection: 'row',
+  stateBox: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    overflow: 'hidden',
-    marginBottom: 12,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-    minHeight: 118,
-  },
-  cardImageWrapper: {
-    width: 108,
-    alignSelf: 'stretch',
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-  },
-  borrowBadge: {
-    position: 'absolute',
-    top: 7,
-    left: 7,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FCD34D',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-    zIndex: 2,
-  },
-  borrowBadgeText: {
-    color: '#92400E',
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  cardDetailsWrapper: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    justifyContent: 'space-between',
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  categoryBadge: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    maxWidth: '55%',
-  },
-  categoryBadgeText: {
-    color: '#475569',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  topRightGroup: {
-    flexDirection: 'row',
+    paddingVertical: 38,
+    paddingHorizontal: 22,
     alignItems: 'center',
     gap: 8,
   },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-  },
-  statusDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: '#059669',
-  },
-  statusBadgeText: {
-    color: '#047857',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  cardFavoriteButton: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cardTitle: {
-    fontSize: 14,
+  emptyTitle: {
+    fontSize: 15.5,
     fontWeight: '700',
     color: '#0F172A',
-    lineHeight: 19,
-    marginBottom: 3,
   },
-  cardNotice: {
-    fontSize: 12,
-    color: '#64748B',
-    lineHeight: 16,
-    marginBottom: 6,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 'auto',
-  },
-  durationBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 3,
-  },
-  durationText: {
-    fontSize: 10,
-    color: '#475569',
-    fontWeight: '600',
-  },
-  locationBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  locationText: {
-    fontSize: 10,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  userBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  userText: {
-    fontSize: 10,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-
-  /* Empty State */
-  emptyStateContainer: {
-    width: '100%',
-    paddingVertical: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyIconCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  emptyStateTitle: {
-    fontSize: 16,
+  errorTitle: {
+    fontSize: 15.5,
     fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
-    textAlign: 'center',
+    color: '#DC2626',
   },
-  emptyStateSubtext: {
+  stateText: {
     fontSize: 13,
     color: '#64748B',
     textAlign: 'center',
     lineHeight: 19,
-    paddingHorizontal: 20,
-    marginBottom: 16,
   },
-  emptyActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-  },
-  emptySecondaryButton: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  emptySecondaryButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  emptyPrimaryButton: {
+  retryBtn: {
+    marginTop: 6,
     backgroundColor: '#0A2540',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 11,
   },
-  emptyPrimaryButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
+  retryBtnText: {
     color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
-
-  /* Modallar Genel */
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    justifyContent: 'flex-end',
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+    marginBottom: 12,
   },
-  modalDismissArea: {
-    flex: 1,
-  },
-  modalHandleBar: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#CBD5E1',
-    alignSelf: 'center',
-    marginBottom: 14,
-  },
-  modalHeaderRow: {
+  cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    marginBottom: 8,
   },
-  modalHeaderTitleGroup: {
+  badgePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    gap: 5,
+    flexShrink: 1,
   },
-  modalTitle: {
-    fontSize: 18,
+  badgePillText: {
+    fontSize: 10.5,
     fontWeight: '700',
-    color: '#0A2540',
+    color: '#B45309',
   },
-  modalCloseButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+  cardTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 10,
+  },
+  metaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  metaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#F1F5F9',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    gap: 5,
+  },
+  metaPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    paddingTop: 8,
+  },
+  ownerText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '600',
+    flex: 1,
+  },
+  dateText: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginLeft: 8,
+  },
+  loadMoreBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  modalCloseText: {
-    fontSize: 13,
+  loadMoreBtnText: {
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#0A2540',
   },
-
-  /* Filtre Paneli (Modal) */
-  filterModalContainer: {
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '85%',
-    paddingTop: 12,
     paddingHorizontal: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
+    paddingTop: 18,
+    maxHeight: '80%',
   },
-  filterModalScrollView: {
-    maxHeight: 460,
-  },
-  filterModalScrollContent: {
-    paddingBottom: 10,
-  },
-  filterSection: {
-    marginBottom: 18,
-  },
-  filterSectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    marginBottom: 8,
-  },
-  filterSectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  filterSectionSubtitle: {
-    fontSize: 11,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  categoriesScrollBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    maxHeight: 180,
-    overflow: 'hidden',
-  },
-  categoriesInnerScroll: {
-    paddingVertical: 2,
-  },
-  categoryOptionRow: {
+  modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    marginBottom: 12,
   },
-  categoryOptionRowSelected: {
-    backgroundColor: '#F0F4F8',
-  },
-  categoryOptionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  categoryOptionName: {
-    fontSize: 13,
-    color: '#334155',
-    fontWeight: '500',
-  },
-  categoryOptionNameSelected: {
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
     color: '#0A2540',
+  },
+  modalSectionLabel: {
+    fontSize: 13,
     fontWeight: '700',
+    color: '#334155',
+    marginTop: 10,
+    marginBottom: 8,
   },
-  categoryCheckbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  categoryCheckboxSelected: {
-    backgroundColor: '#0A2540',
-    borderColor: '#0A2540',
-  },
-  segmentedOptionsRow: {
+  chipGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
-  segmentButton: {
-    flex: 1,
-    paddingVertical: 9,
+  chip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: 10,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  segmentButtonSelected: {
+  chipSelected: {
     backgroundColor: '#0A2540',
     borderColor: '#0A2540',
   },
-  segmentButtonText: {
+  chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: '#334155',
   },
-  segmentButtonTextSelected: {
+  chipTextSelected: {
     color: '#FFFFFF',
-    fontWeight: '700',
   },
-  modalSearchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  fullInput: {
+    height: 44,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 12,
     paddingHorizontal: 12,
-    height: 44,
-    gap: 8,
-  },
-  modalSearchTextInput: {
-    flex: 1,
-    fontSize: 13,
+    fontSize: 14,
     color: '#0F172A',
-    paddingVertical: 0,
+    marginBottom: 12,
   },
-  modalSearchClear: {
-    padding: 4,
-  },
-  modalSearchClearText: {
-    fontSize: 12,
-    color: '#94A3B8',
-    fontWeight: '700',
-  },
-  modalFooterRow: {
+  modalFooter: {
     flexDirection: 'row',
     gap: 10,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
   },
-  modalResetButton: {
+  resetBtn: {
     flex: 1,
     height: 46,
     borderRadius: 12,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  modalResetButtonText: {
+  resetBtnText: {
     fontSize: 14,
     fontWeight: '700',
     color: '#475569',
   },
-  modalApplyButton: {
+  applyBtn: {
     flex: 2,
     height: 46,
     borderRadius: 12,
     backgroundColor: '#0A2540',
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  modalApplyButtonText: {
+  applyBtnText: {
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
   },
-
-  /* Sıralama Paneli (Modal) */
-  sortModalContainer: {
+  sortCard: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     paddingHorizontal: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
+    paddingTop: 18,
   },
-  sortOptionsList: {
-    paddingBottom: 6,
-  },
-  sortOptionItem: {
+  sortRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    marginBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
-  sortOptionItemSelected: {
-    backgroundColor: '#F1F5F9',
-  },
-  sortOptionLabel: {
-    fontSize: 14,
-    fontWeight: '500',
+  sortRowText: {
+    fontSize: 14.5,
     color: '#334155',
   },
-  sortOptionLabelSelected: {
-    fontWeight: '700',
+  sortRowTextSelected: {
     color: '#0A2540',
+    fontWeight: '700',
   },
 });
