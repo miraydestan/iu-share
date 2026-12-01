@@ -1,9 +1,9 @@
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -17,124 +17,51 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { getErrorMessage } from '@/services/api-error';
 import {
-  CATEGORIES,
-  ListingCondition,
-  RentalPeriod,
-  addListing,
-} from '@/constants/mock-data';
+  COMMON_CAMPUSES,
+  isValidHttpUrl,
+  LISTING_CATEGORIES,
+  LISTING_CONDITION_LABELS,
+  parseDurationDaysFromText,
+  RENTAL_PERIOD_OPTIONS,
+} from '@/services/listing-mapper';
+import { listingService } from '@/services/listing-service';
+import { listingsRefreshBus } from '@/services/listings-refresh-bus';
+import type {
+  BackendListingCategory,
+  BackendListingCondition,
+  BackendListingType,
+  BackendRentalPeriod,
+  CreateListingRequest,
+} from '@/types/api';
 
-const FORM_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all');
-
-const COMMON_CAMPUSES = ['Beyazıt', 'Avcılar', 'Vezneciler', 'Cerrahpaşa'];
-
-const RENTAL_PERIOD_OPTIONS: { id: RentalPeriod; label: string; unit: string }[] = [
-  { id: 'günlük', label: 'Günlük', unit: 'gün' },
-  { id: 'haftalık', label: 'Haftalık', unit: 'hafta' },
-  { id: 'aylık', label: 'Aylık', unit: 'ay' },
-];
-
-const CONDITION_OPTIONS: ListingCondition[] = ['Yeni', 'İkinci el'];
+const MAX_IMAGES = 5;
 
 export default function CreateListingScreen() {
   const insets = useSafeAreaInsets();
 
-  // 1. İlan Türü (SATILIK veya KIRALIK)
-  const [listingType, setListingType] = useState<'SATILIK' | 'KIRALIK'>('SATILIK');
-
-  // 2. Başlık
+  const [listingType, setListingType] = useState<BackendListingType>('Sale');
   const [title, setTitle] = useState('');
-
-  // 3. Kategori
-  const [selectedCategory, setSelectedCategory] = useState(FORM_CATEGORIES[0].label);
-
-  // 4. Ürün Durumu
-  const [condition, setCondition] = useState<ListingCondition>('İkinci el');
-
-  // 5. Fiyat / Kiralama
+  const [category, setCategory] = useState<BackendListingCategory>('BooksAndResources');
+  const [condition, setCondition] = useState<BackendListingCondition>('Used');
   const [isFree, setIsFree] = useState(false);
   const [priceAmount, setPriceAmount] = useState('');
-  const [rentalPeriod, setRentalPeriod] = useState<RentalPeriod>('günlük');
-  const [rentalDuration, setRentalDuration] = useState('');
-
-  // 6. Konum
-  const [locationCampus, setLocationCampus] = useState('Beyazıt');
+  const [rentalPeriod, setRentalPeriod] = useState<BackendRentalPeriod>('Daily');
+  const [durationText, setDurationText] = useState('');
+  const [campus, setCampus] = useState<string>('Beyazıt');
   const [customLocation, setCustomLocation] = useState('');
-
-  // 7. Açıklama
   const [description, setDescription] = useState('');
 
-  // 8. Fotoğraf (URI)
-  const [imageUri, setImageUri] = useState<string | null>(null);
+  // HTTP/HTTPS image metadata URLs
+  const [imageUrlInput, setImageUrlInput] = useState('');
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
 
-  // Seçilen kategori objesi (ikon ve renk yedeği için)
-  const selectedCatObj = FORM_CATEGORIES.find((c) => c.label === selectedCategory);
-
-  const handlePickImage = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(
-          'Galeri İzni Gerekli',
-          'İlanınıza fotoğraf ekleyebilmek için galeri erişim izni vermeniz gerekmektedir.'
-        );
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        setImageUri(result.assets[0].uri);
-      }
-    } catch {
-      Alert.alert(
-        'Hata',
-        'Fotoğraf seçilirken bir sorun oluştu. Lütfen tekrar deneyin.'
-      );
-    }
-  };
-
-  const handleRemoveImage = () => {
-    setImageUri(null);
-  };
-
-  const hasUnsavedChanges =
-    title.trim().length > 0 ||
-    description.trim().length > 0 ||
-    priceAmount.trim().length > 0 ||
-    customLocation.trim().length > 0 ||
-    rentalDuration.trim().length > 0 ||
-    imageUri !== null ||
-    isFree;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleBack = () => {
-    if (hasUnsavedChanges) {
-      Alert.alert(
-        'İlandan Vazgeç',
-        'Girdiğiniz bilgiler kaydedilmeyecektir. Formdan çıkmak istediğinize emin misiniz?',
-        [
-          { text: 'Düzenlemeye Devam Et', style: 'cancel' },
-          {
-            text: 'Çık',
-            style: 'destructive',
-            onPress: () => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace('/home');
-              }
-            },
-          },
-        ]
-      );
-      return;
-    }
-
+    if (isSubmitting) return;
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -142,578 +69,501 @@ export default function CreateListingScreen() {
     }
   };
 
-  const handleSubmit = () => {
-    // 1. Başlık doğrulaması
-    if (!title.trim()) {
-      Alert.alert('Eksik Bilgi', 'Lütfen ilan başlığını girin.');
+  const handleAddImageUrl = () => {
+    const trimmed = imageUrlInput.trim();
+    if (!trimmed) return;
+
+    if (!isValidHttpUrl(trimmed)) {
+      Alert.alert(
+        'Geçersiz Görsel URL',
+        'Yalnızca geçerli http:// veya https:// görsel bağlantıları eklenebilir.'
+      );
       return;
     }
 
-    // 2. Açıklama doğrulaması
-    if (!description.trim()) {
-      Alert.alert('Eksik Bilgi', 'Lütfen ürününüz hakkında bir açıklama girin.');
+    if (imageUrls.length >= MAX_IMAGES) {
+      Alert.alert('Limit', `En fazla ${MAX_IMAGES} görsel URL'si ekleyebilirsiniz.`);
       return;
     }
 
-    // 3. Konum doğrulaması
-    const finalLocation = customLocation.trim() || locationCampus.trim();
+    if (imageUrls.includes(trimmed)) {
+      setImageUrlInput('');
+      return;
+    }
+
+    setImageUrls((prev) => [...prev, trimmed]);
+    setImageUrlInput('');
+  };
+
+  const handleRemoveImageUrl = (urlToRemove: string) => {
+    setImageUrls((prev) => prev.filter((u) => u !== urlToRemove));
+  };
+
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
+    setErrorMessage(null);
+
+    const trimmedTitle = title.trim();
+    const trimmedDesc = description.trim();
+    const finalLocation = (customLocation.trim() || campus.trim()).trim();
+
+    if (!trimmedTitle) {
+      setErrorMessage('İlan başlığı zorunludur.');
+      return;
+    }
+    if (trimmedTitle.length > 160) {
+      setErrorMessage('İlan başlığı en fazla 160 karakter olabilir.');
+      return;
+    }
+    if (!trimmedDesc) {
+      setErrorMessage('İlan açıklaması zorunludur.');
+      return;
+    }
     if (!finalLocation) {
-      Alert.alert('Eksik Bilgi', 'Lütfen teslim alma veya kampüs konumunu belirtin.');
+      setErrorMessage('Konum veya kampüs bilgisi zorunludur.');
+      return;
+    }
+    if (finalLocation.length > 150) {
+      setErrorMessage('Konum bilgisi en fazla 150 karakter olabilir.');
       return;
     }
 
-    // 4. Fiyat doğrulaması ve biçimlendirmesi
-    let formattedPrice: string;
+    let payload: CreateListingRequest;
 
-    if (listingType === 'SATILIK') {
+    if (listingType === 'Sale') {
       if (isFree) {
-        formattedPrice = 'Ücretsiz';
+        payload = {
+          title: trimmedTitle,
+          description: trimmedDesc,
+          category,
+          type: 'Sale',
+          condition,
+          price: null,
+          currency: 'TRY',
+          isFree: true,
+          rentalPeriod: null,
+          durationText: null,
+          durationDays: null,
+          location: finalLocation,
+        };
       } else {
-        if (!priceAmount.trim()) {
-          Alert.alert(
-            'Eksik Bilgi',
-            'Lütfen satış fiyatını girin veya ilanı ücretsiz olarak işaretleyin.'
-          );
+        const num = Number(priceAmount.trim().replace(',', '.'));
+        if (!Number.isFinite(num) || num <= 0 || num > 99_999_999.99) {
+          setErrorMessage('Ücretli satılık ilanlar için 0’dan büyük geçerli bir fiyat girin.');
           return;
         }
-
-        const cleaned = priceAmount.trim().replace(/[^\d.,]/g, '').replace(',', '.');
-        const num = parseFloat(cleaned);
-        if (isNaN(num) || num <= 0) {
-          Alert.alert(
-            'Geçersiz Fiyat',
-            'Lütfen 0\'dan büyük geçerli bir satış fiyatı girin veya ücretsiz seçeneğini kullanın.'
-          );
-          return;
-        }
-
-        const formattedNumber = Number.isInteger(num) ? num.toString() : num.toFixed(2);
-        formattedPrice = `${formattedNumber} TL`;
+        payload = {
+          title: trimmedTitle,
+          description: trimmedDesc,
+          category,
+          type: 'Sale',
+          condition,
+          price: Number(num.toFixed(2)),
+          currency: 'TRY',
+          isFree: false,
+          rentalPeriod: null,
+          durationText: null,
+          durationDays: null,
+          location: finalLocation,
+        };
       }
+    } else if (listingType === 'Rent') {
+      const num = Number(priceAmount.trim().replace(',', '.'));
+      if (!Number.isFinite(num) || num <= 0 || num > 99_999_999.99) {
+        setErrorMessage('Kiralık ilanlar için 0’dan büyük geçerli bir kiralama ücreti girin.');
+        return;
+      }
+      const trimmedDuration = durationText.trim() || null;
+      payload = {
+        title: trimmedTitle,
+        description: trimmedDesc,
+        category,
+        type: 'Rent',
+        condition,
+        price: Number(num.toFixed(2)),
+        currency: 'TRY',
+        isFree: false,
+        rentalPeriod,
+        durationText: trimmedDuration,
+        durationDays: parseDurationDaysFromText(trimmedDuration),
+        location: finalLocation,
+      };
     } else {
-      // KIRALIK
-      if (!priceAmount.trim()) {
-        Alert.alert('Eksik Bilgi', 'Lütfen kiralama ücretini girin.');
+      // BorrowNeed: backend requires isFree=true, price=null, condition=null, rentalPeriod=null, durationText required
+      const trimmedDuration = durationText.trim();
+      if (!trimmedDuration) {
+        setErrorMessage('Ödünç talebi ilanları için süre bilgisi zorunludur (örn: 3 gün).');
         return;
       }
-
-      const cleaned = priceAmount.trim().replace(/[^\d.,]/g, '').replace(',', '.');
-      const num = parseFloat(cleaned);
-      if (isNaN(num) || num <= 0) {
-        Alert.alert('Geçersiz Ücret', 'Lütfen 0\'dan büyük geçerli bir kiralama ücreti girin.');
-        return;
-      }
-
-      const periodConfig = RENTAL_PERIOD_OPTIONS.find((p) => p.id === rentalPeriod);
-      const unit = periodConfig?.unit || 'gün';
-      const formattedNumber = Number.isInteger(num) ? num.toString() : num.toFixed(2);
-      formattedPrice = `${formattedNumber} TL / ${unit}`;
+      payload = {
+        title: trimmedTitle,
+        description: trimmedDesc,
+        category,
+        type: 'BorrowNeed',
+        condition: null,
+        price: null,
+        currency: 'TRY',
+        isFree: true,
+        rentalPeriod: null,
+        durationText: trimmedDuration,
+        durationDays: parseDurationDaysFromText(trimmedDuration),
+        location: finalLocation,
+      };
     }
 
-    // 5. İlanı mock veri deposuna kaydet
-    const newListing = addListing({
-      title: title.trim(),
-      category: selectedCategory,
-      type: listingType,
-      price: formattedPrice,
-      rentalPeriod: listingType === 'KIRALIK' ? rentalPeriod : undefined,
-      duration:
-        listingType === 'KIRALIK' && rentalDuration.trim()
-          ? rentalDuration.trim()
-          : undefined,
-      borrowNotice: description.trim(),
-      location: finalLocation,
-      condition,
-      icon: selectedCatObj?.icon || 'package',
-      cardColor: '#F8FAFC',
-      imageUrl: imageUri || undefined,
-    });
+    setIsSubmitting(true);
+    try {
+      const created = await listingService.create(payload);
 
-    // 6. Başarılı bildirim ve detay sayfasına yönlendirme
-    Alert.alert(
-      'İlanınız Yayınlandı',
-      'İlanınız başarıyla oluşturuldu ve kampüs akışında yayına alındı.',
-      [
-        {
-          text: 'İlanı Gör',
-          onPress: () => {
-            router.replace({
-              pathname: '/listing/[id]',
-              params: { id: newListing.id },
-            });
+      let failedImageCount = 0;
+      for (let i = 0; i < imageUrls.length; i++) {
+        try {
+          await listingService.addImage(created.id, {
+            imageUrl: imageUrls[i],
+            displayOrder: i,
+            isPrimary: i === 0,
+          });
+        } catch {
+          failedImageCount += 1;
+        }
+      }
+
+      listingsRefreshBus.notifyChanged();
+
+      const targetPath =
+        created.type === 'BorrowNeed' ? '/borrow-request/[id]' : '/listing/[id]';
+
+      Alert.alert(
+        'İlan Yayınlandı',
+        failedImageCount > 0
+          ? `İlanınız oluşturuldu, ancak ${failedImageCount} görsel bağlantısı eklenemedi.`
+          : 'İlanınız başarıyla veritabanına kaydedildi ve yayına alındı.',
+        [
+          {
+            text: 'İlanı Gör',
+            onPress: () =>
+              router.replace({
+                pathname: targetPath,
+                params: { id: created.id },
+              }),
           },
-        },
-      ]
-    );
+        ]
+      );
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err, 'İlan oluşturulamadı.'));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <View style={styles.screenContainer}>
       <StatusBar style="dark" />
 
-      {/* Header */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={handleBack}
-          activeOpacity={0.7}
-          accessibilityLabel="Geri Dön">
+        <TouchableOpacity style={styles.backButton} onPress={handleBack} disabled={isSubmitting}>
           <AppIcon name="arrow.left" size={18} color="#0A2540" />
         </TouchableOpacity>
-
-        <View style={styles.headerTitleContainer}>
-          <Text style={styles.headerTitle}>İlan Ver</Text>
-          <Text style={styles.headerSubtitle}>
-            Satılık veya kiralık ürününü kampüsteki öğrencilerle paylaş.
-          </Text>
+        <View style={styles.headerTitles}>
+          <Text style={styles.headerTitle}>Yeni İlan Oluştur</Text>
+          <Text style={styles.headerSubtitle}>Satılık, kiralık veya ödünç talebi yayınla</Text>
         </View>
       </View>
 
       <KeyboardAvoidingView
-        style={styles.keyboardAvoid}
+        style={styles.flexOne}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          style={styles.scrollView}
+          style={styles.flexOne}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom + 28, 36) },
+            { paddingBottom: Math.max(insets.bottom + 32, 44) },
           ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled">
-          {/* Bilgilendirme Notu */}
-          <View style={styles.noticeBox}>
-            <AppIcon name="info" size={20} color="#1E40AF" />
-            <Text style={styles.noticeText}>
-              İlanınız doğrudan İstanbul Üniversitesi öğrencilerine gösterilir. İlan
-              türünü ve ayrıntıları eksiksiz doldurarak güvenli bir paylaşım sağlayabilirsiniz.
-            </Text>
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          {errorMessage && (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorBannerText}>{errorMessage}</Text>
+            </View>
+          )}
+
+          {/* 1. İlan Türü */}
+          <Text style={styles.label}>İlan Türü *</Text>
+          <View style={styles.typeRow}>
+            {(
+              [
+                { value: 'Sale', label: 'SATILIK' },
+                { value: 'Rent', label: 'KİRALIK' },
+                { value: 'BorrowNeed', label: 'ÖDÜNÇ TALEBİ' },
+              ] as const
+            ).map((opt) => {
+              const selected = listingType === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  style={[styles.typeBtn, selected && styles.typeBtnSelected]}
+                  onPress={() => {
+                    setListingType(opt.value);
+                    if (opt.value === 'Rent') setIsFree(false);
+                  }}
+                  disabled={isSubmitting}>
+                  <Text style={[styles.typeBtnText, selected && styles.typeBtnTextSelected]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
-          {/* Form Alanı */}
-          <View style={styles.formContainer}>
-            {/* 1. İlan Türü Seçimi (SATILIK / KIRALIK) */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                İlan Türü <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View style={styles.typeSelectorRow}>
+          {/* 2. Başlık */}
+          <Text style={styles.label}>İlan Başlığı *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={
+              listingType === 'BorrowNeed'
+                ? 'Örn: Sınav için bilimsel hesap makinesi ihtiyacı'
+                : 'Örn: Thomas Calculus Ders Kitabı'
+            }
+            placeholderTextColor="#94A3B8"
+            value={title}
+            onChangeText={setTitle}
+            maxLength={160}
+            editable={!isSubmitting}
+          />
+
+          {/* 3. Kategori */}
+          <Text style={styles.label}>Kategori *</Text>
+          <View style={styles.chipGrid}>
+            {LISTING_CATEGORIES.map((cat) => {
+              const selected = category === cat.value;
+              return (
                 <TouchableOpacity
-                  style={[
-                    styles.typeSelectorButton,
-                    listingType === 'SATILIK' && styles.typeSelectorButtonActive,
-                  ]}
-                  onPress={() => setListingType('SATILIK')}
-                  activeOpacity={0.8}
-                  accessibilityLabel="Satılık İlan">
-                  <AppIcon
-                    name="tag"
-                    size={16}
-                    color={listingType === 'SATILIK' ? '#FFFFFF' : '#475569'}
-                  />
-                  <Text
-                    style={[
-                      styles.typeSelectorButtonText,
-                      listingType === 'SATILIK' && styles.typeSelectorButtonTextActive,
-                    ]}>
-                    SATILIK
+                  key={cat.value}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                  onPress={() => setCategory(cat.value)}
+                  disabled={isSubmitting}>
+                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                    {cat.label}
                   </Text>
                 </TouchableOpacity>
+              );
+            })}
+          </View>
 
-                <TouchableOpacity
-                  style={[
-                    styles.typeSelectorButton,
-                    listingType === 'KIRALIK' && styles.typeSelectorButtonActiveKiralik,
-                  ]}
-                  onPress={() => setListingType('KIRALIK')}
-                  activeOpacity={0.8}
-                  accessibilityLabel="Kiralık İlan">
-                  <AppIcon
-                    name="key"
-                    size={16}
-                    color={listingType === 'KIRALIK' ? '#FFFFFF' : '#475569'}
-                  />
-                  <Text
-                    style={[
-                      styles.typeSelectorButtonText,
-                      listingType === 'KIRALIK' && styles.typeSelectorButtonTextActive,
-                    ]}>
-                    KİRALIK
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* 2. Başlık */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                İlan Başlığı <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder={
-                  listingType === 'SATILIK'
-                    ? 'Örn: Calculus Ders Kitabı, Kablosuz Mouse...'
-                    : 'Örn: Grafik Çizim Tableti, Kamp Çadırı...'
-                }
-                placeholderTextColor="#94A3B8"
-                value={title}
-                onChangeText={setTitle}
-              />
-            </View>
-
-            {/* 3. Kategori Seçimi */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Kategori <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View style={styles.categoryGrid}>
-                {FORM_CATEGORIES.map((cat) => {
-                  const isSelected = selectedCategory === cat.label;
-                  return (
-                    <TouchableOpacity
-                      key={cat.id}
-                      style={[
-                        styles.categoryOption,
-                        isSelected && styles.categoryOptionSelected,
-                      ]}
-                      onPress={() => setSelectedCategory(cat.label)}
-                      activeOpacity={0.75}>
-                      <AppIcon
-                        name={cat.icon}
-                        size={14}
-                        color={isSelected ? '#FFFFFF' : '#475569'}
-                      />
-                      <Text
-                        style={[
-                          styles.categoryOptionLabel,
-                          isSelected && styles.categoryOptionLabelSelected,
-                        ]}>
-                        {cat.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* 4. Ürün Durumu */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Ürün Durumu <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View style={styles.conditionRow}>
-                {CONDITION_OPTIONS.map((cond) => {
-                  const isSelected = condition === cond;
+          {/* 4. Ürün Durumu (Sale & Rent) */}
+          {listingType !== 'BorrowNeed' && (
+            <>
+              <Text style={styles.label}>Ürün Durumu *</Text>
+              <View style={styles.optionRow}>
+                {(['New', 'Used'] as const).map((cond) => {
+                  const selected = condition === cond;
                   return (
                     <TouchableOpacity
                       key={cond}
-                      style={[
-                        styles.conditionButton,
-                        isSelected && styles.conditionButtonSelected,
-                      ]}
+                      style={[styles.optionBtn, selected && styles.optionBtnSelected]}
                       onPress={() => setCondition(cond)}
-                      activeOpacity={0.75}>
-                      {isSelected && (
-                        <AppIcon name="check" size={13} color="#FFFFFF" />
-                      )}
-                      <Text
-                        style={[
-                          styles.conditionButtonText,
-                          isSelected && styles.conditionButtonTextSelected,
-                        ]}>
-                        {cond}
+                      disabled={isSubmitting}>
+                      <Text style={[styles.optionBtnText, selected && styles.optionBtnTextSelected]}>
+                        {LISTING_CONDITION_LABELS[cond]}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-            </View>
+            </>
+          )}
 
-            {/* 5. Fiyat / Kiralama Koşulları */}
-            {listingType === 'SATILIK' ? (
-              <View style={styles.inputGroup}>
-                <View style={styles.labelRowBetween}>
-                  <Text style={styles.inputLabel}>
-                    Satış Fiyatı <Text style={styles.requiredStar}>*</Text>
+          {/* 5. Fiyat / Kiralama / Ödünç Süresi */}
+          {listingType === 'Sale' && (
+            <>
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>Satış Fiyatı (TRY) *</Text>
+                <TouchableOpacity
+                  style={[styles.freeToggle, isFree && styles.freeToggleActive]}
+                  onPress={() => {
+                    setIsFree(!isFree);
+                    if (!isFree) setPriceAmount('');
+                  }}
+                  disabled={isSubmitting}>
+                  <Text style={[styles.freeToggleText, isFree && styles.freeToggleTextActive]}>
+                    {isFree ? '✓ Ücretsiz' : 'Ücretsiz Yap'}
                   </Text>
-                  {/* Ücretsiz İlan Seçeneği */}
-                  <TouchableOpacity
-                    style={[
-                      styles.freeToggleBadge,
-                      isFree && styles.freeToggleBadgeActive,
-                    ]}
-                    onPress={() => {
-                      setIsFree(!isFree);
-                      if (!isFree) {
-                        setPriceAmount('');
-                      }
-                    }}
-                    activeOpacity={0.8}>
-                    <View
-                      style={[
-                        styles.checkboxSquare,
-                        isFree && styles.checkboxSquareActive,
-                      ]}>
-                      {isFree && <AppIcon name="check" size={10} color="#FFFFFF" />}
-                    </View>
-                    <Text
-                      style={[
-                        styles.freeToggleText,
-                        isFree && styles.freeToggleTextActive,
-                      ]}>
-                      Ücretsiz İlan (Öğrenci Dayanışması)
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {isFree ? (
-                  <View style={styles.freeNoticeCard}>
-                    <AppIcon name="sparkles" size={16} color="#059669" />
-                    <Text style={styles.freeNoticeCardText}>
-                      Bu ilan diğer öğrencilere ücretsiz olarak sunulacaktır.
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.priceInputWrapper}>
-                    <TextInput
-                      style={[styles.textInput, styles.priceInput]}
-                      placeholder="Örn: 150"
-                      placeholderTextColor="#94A3B8"
-                      value={priceAmount}
-                      onChangeText={setPriceAmount}
-                      keyboardType="decimal-pad"
-                    />
-                    <View style={styles.currencySuffix}>
-                      <Text style={styles.currencySuffixText}>TL</Text>
-                    </View>
-                  </View>
-                )}
+                </TouchableOpacity>
               </View>
-            ) : (
-              /* KİRALIK Alanları: Kiralama Ücreti, Periyot, Opsiyonel Süre */
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
-                  Kiralama Ücreti <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <View style={styles.priceInputWrapper}>
-                  <TextInput
-                    style={[styles.textInput, styles.priceInput]}
-                    placeholder="Örn: 80"
-                    placeholderTextColor="#94A3B8"
-                    value={priceAmount}
-                    onChangeText={setPriceAmount}
-                    keyboardType="decimal-pad"
-                  />
-                  <View style={styles.currencySuffix}>
-                    <Text style={styles.currencySuffixText}>TL</Text>
-                  </View>
-                </View>
-
-                {/* Kiralama Periyodu */}
-                <Text style={[styles.inputSubLabel, { marginTop: 12 }]}>
-                  Kiralama Periyodu <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <View style={styles.periodRow}>
-                  {RENTAL_PERIOD_OPTIONS.map((period) => {
-                    const isSelected = rentalPeriod === period.id;
-                    return (
-                      <TouchableOpacity
-                        key={period.id}
-                        style={[
-                          styles.periodButton,
-                          isSelected && styles.periodButtonSelected,
-                        ]}
-                        onPress={() => setRentalPeriod(period.id)}
-                        activeOpacity={0.75}>
-                        <AppIcon
-                          name="clock"
-                          size={13}
-                          color={isSelected ? '#FFFFFF' : '#475569'}
-                        />
-                        <Text
-                          style={[
-                            styles.periodButtonText,
-                            isSelected && styles.periodButtonTextSelected,
-                          ]}>
-                          {period.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                {/* Kiralama Süresi / Esneklik Notu */}
-                <Text style={[styles.inputSubLabel, { marginTop: 12 }]}>
-                  Kiralama Süresi / Koşulu (İsteğe Bağlı)
-                </Text>
+              {!isFree && (
                 <TextInput
-                  style={[styles.textInput, { marginTop: 4 }]}
-                  placeholder="Örn: Günlük veya haftalık, en az 2 gün..."
+                  style={styles.input}
+                  placeholder="Örn: 250"
                   placeholderTextColor="#94A3B8"
-                  value={rentalDuration}
-                  onChangeText={setRentalDuration}
+                  keyboardType="decimal-pad"
+                  value={priceAmount}
+                  onChangeText={setPriceAmount}
+                  editable={!isSubmitting}
                 />
-              </View>
-            )}
+              )}
+            </>
+          )}
 
-            {/* 6. Konum */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Teslim Alma / Kampüs Konumu <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View style={styles.locationChipsRow}>
-                {COMMON_CAMPUSES.map((camp) => {
-                  const isSelected = locationCampus === camp;
+          {listingType === 'Rent' && (
+            <>
+              <Text style={styles.label}>Kiralama Ücreti (TRY) *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Örn: 75"
+                placeholderTextColor="#94A3B8"
+                keyboardType="decimal-pad"
+                value={priceAmount}
+                onChangeText={setPriceAmount}
+                editable={!isSubmitting}
+              />
+
+              <Text style={styles.label}>Kiralama Periyodu *</Text>
+              <View style={styles.optionRow}>
+                {RENTAL_PERIOD_OPTIONS.map((opt) => {
+                  const selected = rentalPeriod === opt.value;
                   return (
                     <TouchableOpacity
-                      key={camp}
-                      style={[
-                        styles.locationChip,
-                        isSelected && styles.locationChipSelected,
-                      ]}
-                      onPress={() => {
-                        setLocationCampus(camp);
-                        setCustomLocation('');
-                      }}
-                      activeOpacity={0.75}>
-                      <AppIcon
-                        name="location"
-                        size={11}
-                        color={isSelected ? '#FFFFFF' : '#475569'}
-                      />
-                      <Text
-                        style={[
-                          styles.locationChipText,
-                          isSelected && styles.locationChipTextSelected,
-                        ]}>
-                        {camp}
+                      key={opt.value}
+                      style={[styles.optionBtn, selected && styles.optionBtnSelected]}
+                      onPress={() => setRentalPeriod(opt.value)}
+                      disabled={isSubmitting}>
+                      <Text style={[styles.optionBtnText, selected && styles.optionBtnTextSelected]}>
+                        {opt.label}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
+
+              <Text style={styles.label}>Önerilen Süre (İsteğe Bağlı)</Text>
               <TextInput
-                style={[styles.textInput, { marginTop: 8 }]}
-                placeholder="Özel konum veya fakülte (örn: Beyazıt Fen Fakültesi)"
+                style={styles.input}
+                placeholder="Örn: 1 hafta"
                 placeholderTextColor="#94A3B8"
-                value={customLocation}
-                onChangeText={setCustomLocation}
+                value={durationText}
+                onChangeText={setDurationText}
+                maxLength={100}
+                editable={!isSubmitting}
               />
-            </View>
+            </>
+          )}
 
-            {/* 7. Açıklama */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                İlan Açıklaması <Text style={styles.requiredStar}>*</Text>
-              </Text>
+          {listingType === 'BorrowNeed' && (
+            <>
+              <Text style={styles.label}>İhtiyaç Süresi *</Text>
               <TextInput
-                style={[styles.textInput, styles.textArea]}
-                placeholder="Ürünün durumu, içeriği, teslimat yeri veya kullanım koşulları hakkında bilgi verin..."
+                style={styles.input}
+                placeholder="Örn: 3 gün, 1 hafta..."
                 placeholderTextColor="#94A3B8"
-                value={description}
-                onChangeText={setDescription}
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
+                value={durationText}
+                onChangeText={setDurationText}
+                maxLength={100}
+                editable={!isSubmitting}
               />
-            </View>
+            </>
+          )}
 
-            {/* 8. Fotoğraf Ekleme Alanı */}
-            <View style={styles.inputGroup}>
-              <View style={styles.labelRowBetween}>
-                <Text style={styles.inputLabel}>İlan Fotoğrafı</Text>
-                <View style={styles.optionalBadge}>
-                  <Text style={styles.optionalBadgeText}>İsteğe Bağlı</Text>
-                </View>
-              </View>
+          {/* 6. Konum / Kampüs */}
+          <Text style={styles.label}>Konum / Kampüs *</Text>
+          <View style={styles.chipGrid}>
+            {COMMON_CAMPUSES.map((c) => {
+              const selected = !customLocation.trim() && campus === c;
+              return (
+                <TouchableOpacity
+                  key={c}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                  onPress={() => {
+                    setCampus(c);
+                    setCustomLocation('');
+                  }}
+                  disabled={isSubmitting}>
+                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{c}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TextInput
+            style={[styles.input, { marginTop: 8 }]}
+            placeholder="Veya özel kampüs/konum yazın (isteğe bağlı)"
+            placeholderTextColor="#94A3B8"
+            value={customLocation}
+            onChangeText={setCustomLocation}
+            maxLength={150}
+            editable={!isSubmitting}
+          />
 
-              {imageUri ? (
-                /* Seçilen Fotoğraf Önizlemesi ve Kontrolleri */
-                <View style={styles.photoPreviewCard}>
-                  <View style={styles.photoPreviewWrapper}>
-                    <Image
-                      source={{ uri: imageUri }}
-                      style={styles.photoPreviewImage}
-                      contentFit="cover"
-                      accessibilityLabel="Seçilen İlan Fotoğrafı"
-                    />
-                    <TouchableOpacity
-                      style={styles.photoRemoveFloatingButton}
-                      onPress={handleRemoveImage}
-                      activeOpacity={0.8}
-                      accessibilityLabel="Fotoğrafı Kaldır">
-                      <AppIcon name="close" size={13} color="#FFFFFF" />
-                      <Text style={styles.photoRemoveFloatingButtonText}>Kaldır</Text>
-                    </TouchableOpacity>
-                  </View>
+          {/* 7. Açıklama */}
+          <Text style={styles.label}>Açıklama *</Text>
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="Ürün durumu, teslim noktası ve önemli detayları yazın..."
+            placeholderTextColor="#94A3B8"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            textAlignVertical="top"
+            editable={!isSubmitting}
+          />
 
-                  <View style={styles.photoActionsRow}>
-                    <TouchableOpacity
-                      style={styles.photoChangeButton}
-                      onPress={handlePickImage}
-                      activeOpacity={0.8}
-                      accessibilityLabel="Fotoğrafı Değiştir">
-                      <AppIcon name="sparkles" size={14} color="#0A2540" />
-                      <Text style={styles.photoChangeButtonText}>Fotoğrafı Değiştir</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.photoRemoveButton}
-                      onPress={handleRemoveImage}
-                      activeOpacity={0.8}
-                      accessibilityLabel="Fotoğrafı Kaldır">
-                      <AppIcon name="close" size={13} color="#DC2626" />
-                      <Text style={styles.photoRemoveButtonText}>Kaldır</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <Text style={styles.photoSuccessHelperText}>
-                    Fotoğraf başarıyla eklendi. İlan kaydedildiğinde bu görsel kullanılacaktır.
-                  </Text>
-                </View>
-              ) : (
-                /* Fotoğraf Seçilmemiş Durum */
-                <View style={styles.photoUploadContainer}>
-                  <TouchableOpacity
-                    style={styles.photoUploadButton}
-                    onPress={handlePickImage}
-                    activeOpacity={0.8}
-                    accessibilityLabel="Galeriden Fotoğraf Seç">
-                    <View style={styles.photoUploadIconCircle}>
-                      <AppIcon name="plus" size={20} color="#0A2540" />
-                    </View>
-                    <Text style={styles.photoUploadTitle}>Galeriden Fotoğraf Seç</Text>
-                    <Text style={styles.photoUploadSubtitle}>
-                      Telefonunuzdan ürünün bir fotoğrafını yükleyebilirsiniz.
-                    </Text>
-                  </TouchableOpacity>
-
-                  {/* Kategori Simgesi Yedeği */}
-                  <View style={styles.imageFallbackRow}>
-                    <View style={styles.imageFallbackIconCircle}>
-                      <AppIcon
-                        name={selectedCatObj?.icon || 'package'}
-                        size={15}
-                        color="#0A2540"
-                      />
-                    </View>
-                    <Text style={styles.imageFallbackText}>
-                      Fotoğraf seçilmezse ilanınız kategori simgesi ({selectedCategory}) ile gösterilir.
-                    </Text>
-                  </View>
-                </View>
-              )}
-            </View>
-
-            {/* 9. Gönder Butonu */}
+          {/* 8. Görsel URL Metadata (HTTP/HTTPS) */}
+          <Text style={styles.label}>Görsel Bağlantıları (İsteğe Bağlı • HTTP/HTTPS URL)</Text>
+          <Text style={styles.helperHint}>
+            Not: Sunucu şu an yalnızca HTTP/HTTPS görsel URL metadata kaydını destekler. Cihazdan
+            dosya yükleme bulut depolama entegrasyonu ile sonraki aşamada eklenecektir.
+          </Text>
+          <View style={styles.urlAddRow}>
+            <TextInput
+              style={[styles.input, styles.urlInput]}
+              placeholder="https://example.com/foto.jpg"
+              placeholderTextColor="#94A3B8"
+              value={imageUrlInput}
+              onChangeText={setImageUrlInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!isSubmitting}
+            />
             <TouchableOpacity
-              style={styles.submitButton}
-              activeOpacity={0.88}
-              onPress={handleSubmit}>
-              <AppIcon name="plus" size={17} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>İlanı Yayınla</Text>
+              style={styles.urlAddBtn}
+              onPress={handleAddImageUrl}
+              disabled={isSubmitting}>
+              <Text style={styles.urlAddBtnText}>Ekle</Text>
             </TouchableOpacity>
           </View>
+
+          {imageUrls.length > 0 && (
+            <View style={styles.imagePreviewList}>
+              {imageUrls.map((url, idx) => (
+                <View key={url} style={styles.imagePreviewItem}>
+                  <Image source={{ uri: url }} style={styles.previewThumb} contentFit="cover" />
+                  <View style={styles.previewInfo}>
+                    <Text style={styles.previewTag}>
+                      {idx === 0 ? 'Kapak Görseli' : `Görsel ${idx + 1}`}
+                    </Text>
+                    <Text style={styles.previewUrl} numberOfLines={1}>
+                      {url}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => handleRemoveImageUrl(url)}
+                    disabled={isSubmitting}>
+                    <AppIcon name="trash" size={16} color="#DC2626" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]}
+            activeOpacity={0.88}
+            onPress={() => void handleSubmit()}
+            disabled={isSubmitting}>
+            {isSubmitting ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitBtnText}>İlanı Yayınla</Text>
+            )}
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -725,10 +575,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
+  flexOne: {
+    flex: 1,
+  },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: 18,
+    alignItems: 'center',
+    paddingHorizontal: 16,
     paddingBottom: 14,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
@@ -736,535 +589,241 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   backButton: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: 12,
     backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginTop: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  headerTitleContainer: {
+  headerTitles: {
     flex: 1,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '800',
     color: '#0A2540',
-    letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 12,
     color: '#64748B',
-    marginTop: 3,
-    lineHeight: 16,
-  },
-  keyboardAvoid: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
+    marginTop: 1,
   },
   scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 16,
-  },
-
-  /* Bilgilendirme Notu */
-  noticeBox: {
-    flexDirection: 'row',
-    backgroundColor: '#EFF6FF',
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    marginBottom: 18,
-    alignItems: 'center',
-    gap: 10,
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 12,
-    color: '#1E40AF',
-    lineHeight: 17,
-  },
-
-  /* Form Alanları */
-  formContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
     padding: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
   },
-  inputGroup: {
-    marginBottom: 18,
-  },
-  labelRowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1E293B',
-    marginBottom: 8,
-  },
-  inputSubLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-    marginBottom: 6,
-  },
-  requiredStar: {
-    color: '#EF4444',
-  },
-  textInput: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 48,
-    fontSize: 14,
-    color: '#0F172A',
-  },
-  textArea: {
-    height: 100,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
-
-  /* İlan Türü Seçicisi */
-  typeSelectorRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  typeSelectorButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    gap: 7,
-  },
-  typeSelectorButtonActive: {
-    backgroundColor: '#0A2540',
-    borderColor: '#0A2540',
-  },
-  typeSelectorButtonActiveKiralik: {
-    backgroundColor: '#0F4C81',
-    borderColor: '#0F4C81',
-  },
-  typeSelectorButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#475569',
-    letterSpacing: 0.3,
-  },
-  typeSelectorButtonTextActive: {
-    color: '#FFFFFF',
-  },
-
-  /* Kategori Seçenekleri */
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  categoryOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    gap: 6,
-  },
-  categoryOptionSelected: {
-    backgroundColor: '#0A2540',
-    borderColor: '#0A2540',
-  },
-  categoryOptionLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  categoryOptionLabelSelected: {
-    color: '#FFFFFF',
-  },
-
-  /* Ürün Durumu */
-  conditionRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  conditionButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 42,
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    gap: 6,
-  },
-  conditionButtonSelected: {
-    backgroundColor: '#0A2540',
-    borderColor: '#0A2540',
-  },
-  conditionButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  conditionButtonTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-
-  /* Ücretsiz İlan Geçişi */
-  freeToggleBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    gap: 6,
-  },
-  freeToggleBadgeActive: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-  },
-  checkboxSquare: {
-    width: 16,
-    height: 16,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: '#94A3B8',
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  checkboxSquareActive: {
-    backgroundColor: '#059669',
-    borderColor: '#059669',
-  },
-  freeToggleText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  freeToggleTextActive: {
-    color: '#065F46',
-  },
-  freeNoticeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    padding: 12,
-    borderRadius: 12,
-    gap: 8,
-  },
-  freeNoticeCardText: {
-    fontSize: 12,
-    color: '#065F46',
-    fontWeight: '600',
-    flex: 1,
-  },
-
-  /* Fiyat Giriş Alanı */
-  priceInputWrapper: {
-    position: 'relative',
-    justifyContent: 'center',
-  },
-  priceInput: {
-    paddingRight: 48,
-  },
-  currencySuffix: {
-    position: 'absolute',
-    right: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  currencySuffixText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-
-  /* Kiralama Periyodu Butonları */
-  periodRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-  },
-  periodButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    gap: 6,
-  },
-  periodButtonSelected: {
-    backgroundColor: '#0F4C81',
-    borderColor: '#0F4C81',
-  },
-  periodButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  periodButtonTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-
-  /* Konum Çipleri */
-  locationChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 4,
-  },
-  locationChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  locationChipSelected: {
-    backgroundColor: '#0F4C81',
-    borderColor: '#0F4C81',
-  },
-  locationChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  locationChipTextSelected: {
-    color: '#FFFFFF',
-  },
-
-  /* İsteğe Bağlı Etiketi */
-  optionalBadge: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  optionalBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-
-  /* Fotoğraf Önizleme Kartı */
-  photoPreviewCard: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 12,
-    gap: 10,
-  },
-  photoPreviewWrapper: {
-    width: '100%',
-    height: 190,
-    borderRadius: 12,
-    overflow: 'hidden',
-    position: 'relative',
-    backgroundColor: '#E2E8F0',
-  },
-  photoPreviewImage: {
-    width: '100%',
-    height: '100%',
-  },
-  photoRemoveFloatingButton: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  photoRemoveFloatingButtonText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  photoActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  photoChangeButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    gap: 6,
-  },
-  photoChangeButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0A2540',
-  },
-  photoRemoveButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 10,
+  errorBanner: {
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
-    gap: 5,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
   },
-  photoRemoveButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#DC2626',
-  },
-  photoSuccessHelperText: {
-    fontSize: 11,
-    color: '#059669',
+  errorBannerText: {
+    color: '#991B1B',
+    fontSize: 13,
     fontWeight: '600',
-    textAlign: 'center',
   },
-
-  /* Fotoğraf Seçim Alanı */
-  photoUploadContainer: {
+  label: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E293B',
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  helperHint: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginBottom: 8,
+    lineHeight: 16,
+  },
+  typeRow: {
+    flexDirection: 'row',
     gap: 8,
   },
-  photoUploadButton: {
-    backgroundColor: '#F8FAFC',
+  typeBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    borderStyle: 'dashed',
-    borderRadius: 14,
-    paddingVertical: 20,
-    paddingHorizontal: 16,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoUploadIconCircle: {
+  typeBtnSelected: {
+    backgroundColor: '#0A2540',
+    borderColor: '#0A2540',
+  },
+  typeBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  typeBtnTextSelected: {
+    color: '#FFFFFF',
+  },
+  input: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 46,
+    fontSize: 14.5,
+    color: '#0F172A',
+  },
+  textArea: {
+    height: 110,
+    paddingTop: 12,
+  },
+  chipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  chipSelected: {
+    backgroundColor: '#0A2540',
+    borderColor: '#0A2540',
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  chipTextSelected: {
+    color: '#FFFFFF',
+  },
+  optionRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  optionBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionBtnSelected: {
+    backgroundColor: '#0F4C81',
+    borderColor: '#0F4C81',
+  },
+  optionBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  optionBtnTextSelected: {
+    color: '#FFFFFF',
+  },
+  freeToggle: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  freeToggleActive: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#10B981',
+  },
+  freeToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  freeToggleTextActive: {
+    color: '#059669',
+  },
+  urlAddRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  urlInput: {
+    flex: 1,
+  },
+  urlAddBtn: {
+    height: 46,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: '#0F4C81',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  urlAddBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13.5,
+  },
+  imagePreviewList: {
+    marginTop: 10,
+    gap: 8,
+  },
+  imagePreviewItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 8,
+    gap: 10,
+  },
+  previewThumb: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-    shadowColor: '#0A2540',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
   },
-  photoUploadTitle: {
-    fontSize: 14,
+  previewInfo: {
+    flex: 1,
+  },
+  previewTag: {
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#0A2540',
-    marginBottom: 4,
   },
-  photoUploadSubtitle: {
-    fontSize: 12,
+  previewUrl: {
+    fontSize: 11.5,
     color: '#64748B',
-    textAlign: 'center',
   },
-  imageFallbackRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  imageFallbackIconCircle: {
-    width: 28,
-    height: 28,
+  submitBtn: {
+    marginTop: 22,
+    height: 52,
     borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  imageFallbackText: {
-    fontSize: 11,
-    color: '#64748B',
-    flex: 1,
-    lineHeight: 15,
-  },
-
-  /* Gönder Butonu */
-  submitButton: {
     backgroundColor: '#0A2540',
-    height: 50,
-    borderRadius: 14,
-    flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
-    shadowColor: '#0A2540',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+    justifyContent: 'center',
   },
-  submitButtonText: {
+  submitBtnDisabled: {
+    opacity: 0.7,
+  },
+  submitBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: '700',
-    letterSpacing: 0.3,
   },
 });

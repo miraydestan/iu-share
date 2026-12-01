@@ -1,9 +1,12 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Dimensions,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,37 +15,29 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  ListingItem,
-  MOCK_LISTINGS,
-  getFavorites,
-  isItemFavorite,
-  subscribeFavorites,
-  subscribeListings,
-  toggleFavorite,
-} from '@/constants/mock-data';
 import { AppIcon } from '@/components/ui/app-icon';
+import { useFavorites } from '@/context/favorites-context';
+import {
+  formatListingPrice,
+  getCategoryIcon,
+  getCategoryLabel,
+  LISTING_TYPE_SHORT_LABELS,
+} from '@/services/listing-mapper';
+import type { FavoriteItemDto } from '@/types/api';
 
 export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
-  const [favorites, setFavorites] = useState<Record<string, boolean>>(getFavorites());
-  const [, setListingsVersion] = useState(0);
+  const {
+    favorites,
+    isLoading,
+    error,
+    isToggling,
+    refreshFavorites,
+    toggleFavorite,
+  } = useFavorites();
 
-  useEffect(() => {
-    const unsubscribeFavorites = subscribeFavorites(() => {
-      setFavorites(getFavorites());
-    });
-    const unsubscribeListings = subscribeListings(() => {
-      setListingsVersion((v) => v + 1);
-    });
-    return () => {
-      unsubscribeFavorites();
-      unsubscribeListings();
-    };
-  }, []);
-
-  // SATILIK, KIRALIK ve ODUNC_TALEBI kategorilerindeki tüm favoriler
-  const favoriteListings = MOCK_LISTINGS.filter((item) => isItemFavorite(item, favorites));
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -52,17 +47,36 @@ export default function FavoritesScreen() {
     }
   };
 
-  const handleItemPress = (item: ListingItem) => {
-    if (item.type === 'ODUNC_TALEBI') {
+  const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      await refreshFavorites();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [refreshFavorites]);
+
+  const handleItemPress = (item: FavoriteItemDto) => {
+    if (item.listing.type === 'BorrowNeed') {
       router.push({
         pathname: '/borrow-request/[id]',
-        params: { id: item.id },
+        params: { id: item.listingId },
       });
     } else {
       router.push({
         pathname: '/listing/[id]',
-        params: { id: item.id },
+        params: { id: item.listingId },
       });
+    }
+  };
+
+  const handleRemoveFavorite = async (listingId: string) => {
+    try {
+      await toggleFavorite(listingId);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Favori güncellenirken bir hata oluştu.';
+      Alert.alert('İşlem Başarısız', message);
     }
   };
 
@@ -84,9 +98,7 @@ export default function FavoritesScreen() {
           <View style={styles.headerTitleRow}>
             <Text style={styles.headerTitle}>Favorilerim</Text>
             <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>
-                {favoriteListings.length} İlan
-              </Text>
+              <Text style={styles.countBadgeText}>{favorites.length} İlan</Text>
             </View>
           </View>
           <Text style={styles.headerSubtitle}>
@@ -102,8 +114,35 @@ export default function FavoritesScreen() {
           styles.scrollContent,
           { paddingBottom: Math.max(insets.bottom + 24, 32) },
         ]}
-        showsVerticalScrollIndicator={false}>
-        {favoriteListings.length === 0 ? (
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor="#0A2540"
+            colors={['#0A2540']}
+          />
+        }>
+        {isLoading && favorites.length === 0 ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator size="large" color="#0A2540" />
+            <Text style={styles.stateSubtext}>Favorileriniz yükleniyor...</Text>
+          </View>
+        ) : error && favorites.length === 0 ? (
+          <View style={styles.stateContainer}>
+            <View style={styles.emptyHeartCircle}>
+              <AppIcon name="info" size={28} color="#DC2626" />
+            </View>
+            <Text style={styles.emptyStateTitle}>Favoriler yüklenemedi</Text>
+            <Text style={styles.emptyStateSubtext}>{error}</Text>
+            <TouchableOpacity
+              style={styles.exploreButton}
+              activeOpacity={0.85}
+              onPress={() => void refreshFavorites()}>
+              <Text style={styles.exploreButtonText}>Tekrar Dene</Text>
+            </TouchableOpacity>
+          </View>
+        ) : favorites.length === 0 ? (
           <View style={styles.emptyStateContainer}>
             <View style={styles.emptyHeartCircle}>
               <AppIcon name="heart" size={30} color="#94A3B8" />
@@ -121,123 +160,140 @@ export default function FavoritesScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <View style={styles.listingsGrid}>
-            {favoriteListings.map((listing) => {
-              const isFav = isItemFavorite(listing, favorites);
+          <>
+            {error && (
+              <View style={styles.inlineErrorBanner}>
+                <Text style={styles.inlineErrorText}>{error}</Text>
+                <TouchableOpacity onPress={() => void refreshFavorites()} activeOpacity={0.7}>
+                  <Text style={styles.inlineRetryText}>Yenile</Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
-              return (
-                <View key={`${listing.type}_${listing.id}`} style={styles.cardWrapper}>
-                  <TouchableOpacity
-                    style={styles.cardContainer}
-                    activeOpacity={0.85}
-                    onPress={() => handleItemPress(listing)}
-                    accessibilityLabel={`${listing.title}, ${listing.category}`}>
-                    {/* Görsel Alanı */}
-                    <View
-                      style={[
-                        styles.imagePlaceholder,
-                        { backgroundColor: listing.cardColor || '#F8FAFC' },
-                      ]}>
-                      {/* SATILIK / KİRALIK / ÖDÜNÇ Rozeti */}
-                      <View
-                        style={[
-                          styles.typeBadge,
-                          listing.type === 'KIRALIK' && styles.typeBadgeKiralik,
-                          listing.type === 'ODUNC_TALEBI' && styles.typeBadgeOdunc,
-                        ]}>
-                        <Text
+            <View style={styles.listingsGrid}>
+              {favorites.map((item) => {
+                const { listing } = item;
+                const toggling = isToggling(item.listingId);
+                const categoryLabel = getCategoryLabel(listing.category);
+                const categoryIcon = getCategoryIcon(listing.category);
+                const typeLabel = LISTING_TYPE_SHORT_LABELS[listing.type];
+                const priceDisplay = formatListingPrice(listing);
+                const hasImage =
+                  Boolean(listing.primaryImageUrl) && !brokenImageIds[item.listingId];
+
+                return (
+                  <View key={item.id} style={styles.cardWrapper}>
+                    <TouchableOpacity
+                      style={styles.cardContainer}
+                      activeOpacity={0.85}
+                      onPress={() => handleItemPress(item)}
+                      accessibilityLabel={`${listing.title}, ${categoryLabel}`}>
+                      {/* Görsel Alanı */}
+                      <View style={styles.imagePlaceholder}>
+                        {/* Tür Rozeti */}
+                        <View
                           style={[
-                            styles.typeBadgeText,
-                            listing.type === 'KIRALIK' && styles.typeBadgeTextKiralik,
-                            listing.type === 'ODUNC_TALEBI' && styles.typeBadgeTextOdunc,
+                            styles.typeBadge,
+                            listing.type === 'Rent' && styles.typeBadgeKiralik,
+                            listing.type === 'BorrowNeed' && styles.typeBadgeOdunc,
                           ]}>
-                          {listing.type === 'KIRALIK'
-                            ? 'KİRALIK'
-                            : listing.type === 'ODUNC_TALEBI'
-                            ? 'ÖDÜNÇ'
-                            : 'SATILIK'}
-                        </Text>
-                      </View>
+                          <Text
+                            style={[
+                              styles.typeBadgeText,
+                              listing.type === 'Rent' && styles.typeBadgeTextKiralik,
+                              listing.type === 'BorrowNeed' && styles.typeBadgeTextOdunc,
+                            ]}>
+                            {typeLabel}
+                          </Text>
+                        </View>
 
-                      {/* Favori Kalp Butonu (Tıklanınca favoriden kaldırır) */}
-                      <TouchableOpacity
-                        style={styles.favoriteButton}
-                        activeOpacity={0.7}
-                        onPress={() => toggleFavorite(listing.id, listing.type)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        accessibilityLabel={isFav ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}>
-                        <AppIcon
-                          name={isFav ? 'heart.fill' : 'heart'}
-                          size={14}
-                          color="#EF4444"
-                        />
-                      </TouchableOpacity>
+                        {/* Favoriden Kaldır Butonu */}
+                        <TouchableOpacity
+                          style={styles.favoriteButton}
+                          activeOpacity={0.7}
+                          disabled={toggling}
+                          onPress={() => void handleRemoveFavorite(item.listingId)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel="Favorilerden Çıkar">
+                          {toggling ? (
+                            <ActivityIndicator size="small" color="#EF4444" />
+                          ) : (
+                            <AppIcon name="heart.fill" size={14} color="#EF4444" />
+                          )}
+                        </TouchableOpacity>
 
-                      {/* İkon veya Görsel */}
-                      {listing.imageUrl ? (
-                        <Image
-                          source={{ uri: listing.imageUrl }}
-                          style={styles.cardImage}
-                          contentFit="cover"
-                          accessibilityLabel={listing.title}
-                        />
-                      ) : (
-                        <AppIcon name={listing.icon} size={36} color="#0A2540" />
-                      )}
-
-                      {/* Kategori Etiketi */}
-                      <View style={styles.categorySmallBadge}>
-                        <Text style={styles.categorySmallBadgeText}>
-                          {listing.category}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* İçerik */}
-                    <View style={styles.cardContent}>
-                      <Text
-                        style={styles.cardTitle}
-                        numberOfLines={2}
-                        ellipsizeMode="tail">
-                        {listing.title}
-                      </Text>
-
-                      <View style={styles.priceRow}>
-                        {listing.price ? (
-                          <Text style={styles.cardPrice}>{listing.price}</Text>
-                        ) : listing.duration ? (
-                          <Text style={styles.cardDurationText}>Süre: {listing.duration}</Text>
+                        {/* Görsel veya Kategori İkonu */}
+                        {hasImage && listing.primaryImageUrl ? (
+                          <Image
+                            source={{ uri: listing.primaryImageUrl }}
+                            style={styles.cardImage}
+                            contentFit="cover"
+                            accessibilityLabel={listing.title}
+                            onError={() =>
+                              setBrokenImageIds((prev) => ({
+                                ...prev,
+                                [item.listingId]: true,
+                              }))
+                            }
+                          />
                         ) : (
-                          <Text style={styles.cardPrice}>Ödünç</Text>
+                          <AppIcon name={categoryIcon} size={36} color="#0A2540" />
                         )}
-                      </View>
 
-                      <View style={styles.cardDivider} />
-
-                      <View style={styles.cardFooter}>
-                        <View style={styles.footerRow}>
-                          <AppIcon name="location" size={11} color="#64748B" />
-                          <Text
-                            style={styles.metaLocation}
-                            numberOfLines={1}>
-                            {listing.location}
-                          </Text>
-                        </View>
-                        <View style={styles.footerRow}>
-                          <AppIcon name="user" size={11} color="#64748B" />
-                          <Text
-                            style={styles.metaUser}
-                            numberOfLines={1}>
-                            {listing.userName}
+                        {/* Kategori Etiketi */}
+                        <View style={styles.categorySmallBadge}>
+                          <Text style={styles.categorySmallBadgeText} numberOfLines={1}>
+                            {categoryLabel}
                           </Text>
                         </View>
                       </View>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
-          </View>
+
+                      {/* İçerik */}
+                      <View style={styles.cardContent}>
+                        <Text
+                          style={styles.cardTitle}
+                          numberOfLines={2}
+                          ellipsizeMode="tail">
+                          {listing.title}
+                        </Text>
+
+                        <View style={styles.priceRow}>
+                          {listing.type === 'BorrowNeed' ? (
+                            <Text style={styles.cardDurationText} numberOfLines={1}>
+                              {listing.durationText
+                                ? `Süre: ${listing.durationText}`
+                                : 'Ödünç Talebi'}
+                            </Text>
+                          ) : (
+                            <Text style={styles.cardPrice} numberOfLines={1}>
+                              {priceDisplay}
+                            </Text>
+                          )}
+                        </View>
+
+                        <View style={styles.cardDivider} />
+
+                        <View style={styles.cardFooter}>
+                          <View style={styles.footerRow}>
+                            <AppIcon name="location" size={11} color="#64748B" />
+                            <Text style={styles.metaLocation} numberOfLines={1}>
+                              {listing.location}
+                            </Text>
+                          </View>
+                          <View style={styles.footerRow}>
+                            <AppIcon name="user" size={11} color="#64748B" />
+                            <Text style={styles.metaUser} numberOfLines={1}>
+                              {listing.owner.fullName}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          </>
         )}
       </ScrollView>
     </View>
@@ -274,11 +330,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
     marginTop: 2,
-  },
-  backButtonIcon: {
-    fontSize: 20,
-    color: '#0A2540',
-    fontWeight: '700',
   },
   headerTitleContainer: {
     flex: 1,
@@ -318,6 +369,41 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingTop: 18,
   },
+  stateContainer: {
+    paddingHorizontal: 24,
+    paddingVertical: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  stateSubtext: {
+    fontSize: 13,
+    color: '#64748B',
+  },
+  inlineErrorBanner: {
+    marginHorizontal: HORIZONTAL_PADDING,
+    marginBottom: 12,
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  inlineErrorText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#991B1B',
+  },
+  inlineRetryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
 
   /* Empty State */
   emptyStateContainer: {
@@ -334,9 +420,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
-  },
-  emptyHeartIcon: {
-    fontSize: 34,
   },
   emptyStateTitle: {
     fontSize: 17,
@@ -390,6 +473,7 @@ const styles = StyleSheet.create({
   imagePlaceholder: {
     height: 126,
     width: '100%',
+    backgroundColor: '#F1F5F9',
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
@@ -399,13 +483,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  imageIconLarge: {
-    fontSize: 42,
-  },
   categorySmallBadge: {
     position: 'absolute',
     bottom: 8,
     left: 8,
+    maxWidth: '80%',
     backgroundColor: 'rgba(15, 23, 42, 0.72)',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -470,9 +552,6 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  favoriteIconText: {
-    fontSize: 14,
-  },
   cardContent: {
     padding: 10,
   },
@@ -504,9 +583,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  metaIcon: {
-    fontSize: 10,
   },
   metaLocation: {
     fontSize: 11,

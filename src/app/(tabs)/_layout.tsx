@@ -3,7 +3,7 @@ import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import AppTabs from '@/components/app-tabs';
 
 export const unstable_settings = {
-  initialRouteName: 'home',
+  anchor: 'home',
 };
 
 function renderTabBar(props: BottomTabBarProps) {

@@ -1,25 +1,12 @@
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { getConversations, subscribeConversations } from '@/constants/messages-data';
 
 type TabRouteName = 'home' | 'borrow-requests' | 'messages' | 'profile';
 
 export default function AppTabs({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
-  const [hasUnreadMessages, setHasUnreadMessages] = useState(() =>
-    getConversations().some((conv) => conv.unreadCount > 0)
-  );
-
-  useEffect(() => {
-    const unsubscribe = subscribeConversations(() => {
-      setHasUnreadMessages(getConversations().some((conv) => conv.unreadCount > 0));
-    });
-    return unsubscribe;
-  }, []);
-
   const activeRouteName = state.routes[state.index]?.name as TabRouteName | undefined;
 
   const handleTabPress = (routeName: TabRouteName) => {
@@ -122,7 +109,7 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
           <Text style={styles.navCenterLabel}>İlan Ver</Text>
         </TouchableOpacity>
 
-        {/* 4. Mesajlar */}
+        {/* 4. Mesajlar (Phase 5 Placeholder) */}
         <TouchableOpacity
           style={[styles.navItem, isWeb && styles.webPointer]}
           activeOpacity={0.7}
@@ -140,7 +127,6 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
               size={20}
               color={activeRouteName === 'messages' ? '#091526' : '#64748B'}
             />
-            {hasUnreadMessages && <View style={styles.navBadgeDot} />}
           </View>
           <Text
             style={[
@@ -231,15 +217,6 @@ const styles = StyleSheet.create({
   },
   navIconWrapperActive: {
     transform: [{ scale: 1.08 }],
-  },
-  navBadgeDot: {
-    position: 'absolute',
-    top: 0,
-    right: 2,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#0F4C81',
   },
   navLabel: {
     fontSize: 10,

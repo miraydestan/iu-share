@@ -1,7 +1,9 @@
 import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -11,26 +13,76 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useAuth } from '@/context/auth-context';
+import { getErrorMessage } from '@/services/api-error';
+import { validateEmailSyntax } from '@/utils/auth-validation';
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const [email, setEmail] = useState('');
+  const params = useLocalSearchParams<{ email?: string; verified?: string; reset?: string }>();
+  const { login } = useAuth();
+
+  const paramEmail = typeof params.email === 'string' ? params.email : '';
+  const routeBannerKey =
+    params.verified === '1'
+      ? `verified:${paramEmail}`
+      : params.reset === '1'
+      ? `reset:${paramEmail}`
+      : null;
+
+  const [emailDraft, setEmailDraft] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isEmailFocused, setIsEmailFocused] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
 
-  const handleLogin = () => {
-    router.replace('/home');
+  const email = emailDraft ?? paramEmail;
+  const infoBanner =
+    routeBannerKey && dismissedBannerKey !== routeBannerKey
+      ? params.verified === '1'
+        ? 'E-posta adresiniz doğrulandı. Şimdi giriş yapabilirsiniz.'
+        : 'Şifreniz başarıyla güncellendi. Yeni şifrenizle giriş yapabilirsiniz.'
+      : null;
+
+  const handleLogin = async () => {
+    if (isSubmitting) return;
+
+    setErrorMessage(null);
+    if (routeBannerKey) {
+      setDismissedBannerKey(routeBannerKey);
+    }
+
+    const emailError = validateEmailSyntax(email);
+    if (emailError) {
+      setErrorMessage(emailError);
+      return;
+    }
+
+    if (!password) {
+      setErrorMessage('Lütfen şifrenizi girin.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await login(email, password);
+      // Stack.Protected automatically transitions to (tabs)/home once authenticated.
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err, 'Giriş yapılamadı. Lütfen bilgilerinizi kontrol edin.'));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
 
-      {/* Arka Plan Görseli: İstanbul Üniversitesi Tarihi Giriş Kapısı */}
       <Image
         source={require('@/assets/images/iu-gate.jpg')}
         style={StyleSheet.absoluteFill}
@@ -38,7 +90,6 @@ export default function LoginScreen() {
         priority="high"
       />
 
-      {/* Karartma & Renk Dengesi Overlay */}
       <View style={styles.backdropOverlay} />
 
       <KeyboardAvoidingView
@@ -55,32 +106,37 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={false}>
-          {/* Üst Alan: Marka ve Açıklama */}
           <View style={styles.headerContainer}>
             <View style={styles.universityBadge}>
-              <Text style={styles.universityBadgeText}>
-                İSTANBUL ÜNİVERSİTESİ • 1453
-              </Text>
+              <Text style={styles.universityBadgeText}>İSTANBUL ÜNİVERSİTESİ • 1453</Text>
             </View>
 
             <Text style={styles.brandTitle}>IUShare</Text>
-            <Text style={styles.brandTagline}>
-              Al, sat, paylaş. Kampüste buluş.
-            </Text>
+            <Text style={styles.brandTagline}>Al, sat, paylaş. Kampüste buluş.</Text>
           </View>
 
-          {/* Orta Alan: Modern Login Kartı */}
           <View style={styles.cardContainer}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Hoş Geldiniz</Text>
               <Text style={styles.cardSubtitle}>
-                İlanlara ve paylaşımlara erişmek için giriş yapın
+                İlanlara ve paylaşımlara erişmek için üniversite hesabınızla giriş yapın
               </Text>
             </View>
 
-            {/* E-posta Alanı */}
+            {infoBanner && (
+              <View style={styles.infoBanner}>
+                <Text style={styles.infoBannerText}>{infoBanner}</Text>
+              </View>
+            )}
+
+            {errorMessage && (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              </View>
+            )}
+
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>E-posta</Text>
+              <Text style={styles.inputLabel}>Üniversite E-postası</Text>
               <View
                 style={[
                   styles.inputWrapper,
@@ -88,21 +144,24 @@ export default function LoginScreen() {
                 ]}>
                 <TextInput
                   style={styles.textInput}
-                  placeholder="İstanbul Üniversitesine ait e-posta adresinizi girin"
+                  placeholder="ad.soyad@ogr.iu.edu.tr"
                   placeholderTextColor="#94A3B8"
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(text) => {
+                    setEmailDraft(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
                   onFocus={() => setIsEmailFocused(true)}
                   onBlur={() => setIsEmailFocused(false)}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="email"
+                  editable={!isSubmitting}
                 />
               </View>
             </View>
 
-            {/* Şifre Alanı */}
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Şifre</Text>
               <View
@@ -112,14 +171,20 @@ export default function LoginScreen() {
                 ]}>
                 <TextInput
                   style={[styles.textInput, styles.passwordInput]}
-                  placeholder="E-posta adresinizin şifresini girin"
+                  placeholder="Şifrenizi girin"
                   placeholderTextColor="#94A3B8"
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
                   onFocus={() => setIsPasswordFocused(true)}
                   onBlur={() => setIsPasswordFocused(false)}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  editable={!isSubmitting}
+                  onSubmitEditing={() => void handleLogin()}
+                  returnKeyType="done"
                 />
                 <TouchableOpacity
                   style={styles.eyeButton}
@@ -131,28 +196,62 @@ export default function LoginScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                style={styles.forgotPasswordButton}
-                activeOpacity={0.7}>
-                <Text style={styles.forgotPasswordText}>Şifremi Unuttum</Text>
-              </TouchableOpacity>
+
+              <View style={styles.helperLinksRow}>
+                <TouchableOpacity
+                  onPress={() =>
+                    router.push({
+                      pathname: '/verify-email',
+                      params: email.trim() ? { email: email.trim() } : {},
+                    })
+                  }
+                  activeOpacity={0.7}
+                  disabled={isSubmitting}>
+                  <Text style={styles.secondaryLinkText}>E-posta Doğrula</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() =>
+                    router.push({
+                      pathname: '/forgot-password',
+                      params: email.trim() ? { email: email.trim() } : {},
+                    })
+                  }
+                  activeOpacity={0.7}
+                  disabled={isSubmitting}>
+                  <Text style={styles.forgotPasswordText}>Şifremi Unuttum</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
-            {/* Giriş Yap Butonu */}
             <TouchableOpacity
-              style={styles.loginButton}
+              style={[styles.loginButton, isSubmitting && styles.loginButtonDisabled]}
               activeOpacity={0.88}
-              onPress={handleLogin}>
-              <Text style={styles.loginButtonText}>Giriş Yap</Text>
+              onPress={() => void handleLogin()}
+              disabled={isSubmitting}
+              accessibilityLabel="Giriş Yap">
+              {isSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.loginButtonText}>Giriş Yap</Text>
+              )}
             </TouchableOpacity>
 
+            <View style={styles.signupContainer}>
+              <Text style={styles.signupText}>Henüz hesabınız yok mu? </Text>
+              <TouchableOpacity
+                onPress={() => router.push('/register')}
+                activeOpacity={0.7}
+                disabled={isSubmitting}>
+                <Text style={styles.signupLink}>Kayıt Ol</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          {/* Alt Alan: Güvenlik ve Üniversite Doğrulama Bilgisi */}
           <View style={styles.footerContainer}>
             <View style={styles.securityBadge}>
               <Text style={styles.securityText}>
-                Sadece İstanbul Üniversitesi öğrencileri ve mensupları kullanabilir.
+                Sadece İstanbul Üniversitesi e-posta adresine sahip kullanıcılar kayıt olabilir.
               </Text>
             </View>
           </View>
@@ -168,7 +267,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#091526',
   },
   backdropOverlay: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: 'rgba(7, 18, 38, 0.65)',
   },
   keyboardAvoid: {
@@ -179,8 +282,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 22,
   },
-
-  /* Üst Başlık Alanı */
   headerContainer: {
     alignItems: 'center',
     marginBottom: 24,
@@ -217,13 +318,11 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     paddingHorizontal: 16,
   },
-
-  /* Kart Alanı */
   cardContainer: {
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 24,
     paddingHorizontal: 24,
     paddingVertical: 28,
@@ -236,7 +335,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.7)',
   },
   cardHeader: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   cardTitle: {
     fontSize: 22,
@@ -250,16 +349,38 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 18,
   },
-
-  /* Form Alanları */
+  infoBanner: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  infoBannerText: {
+    fontSize: 12.5,
+    color: '#065F46',
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  errorBanner: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  errorBannerText: {
+    fontSize: 12.5,
+    color: '#991B1B',
+    fontWeight: '600',
+    lineHeight: 18,
+  },
   inputGroup: {
     marginBottom: 16,
-  },
-  labelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
   },
   inputLabel: {
     fontSize: 13,
@@ -267,9 +388,16 @@ const styles = StyleSheet.create({
     color: '#1E293B',
     marginBottom: 6,
   },
-  forgotPasswordButton: {
-    alignSelf: 'flex-end',
-    marginTop: 8,
+  helperLinksRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  secondaryLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
   },
   forgotPasswordText: {
     fontSize: 12,
@@ -299,12 +427,6 @@ const styles = StyleSheet.create({
   passwordInput: {
     paddingRight: 8,
   },
-  domainHint: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 5,
-    marginLeft: 2,
-  },
   eyeButton: {
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -314,20 +436,21 @@ const styles = StyleSheet.create({
     color: '#0F4C81',
     fontWeight: '600',
   },
-
-  /* Giriş Butonu */
   loginButton: {
     backgroundColor: '#0A2540',
     height: 52,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 8,
     shadowColor: '#0A2540',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 4,
+  },
+  loginButtonDisabled: {
+    opacity: 0.7,
   },
   loginButtonText: {
     color: '#FFFFFF',
@@ -335,8 +458,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.3,
   },
-
-  /* Kayıt Ol Linki */
   signupContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -352,8 +473,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F4C81',
   },
-
-  /* Alt Bilgilendirme */
   footerContainer: {
     marginTop: 24,
     alignItems: 'center',
@@ -370,10 +489,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.15)',
-  },
-  securityIcon: {
-    fontSize: 14,
-    marginRight: 8,
   },
   securityText: {
     color: '#E2E8F0',

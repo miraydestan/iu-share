@@ -1,0 +1,33 @@
+import { apiClient } from '@/services/api-client';
+import type {
+  ListingSummaryDto,
+  PagedResponse,
+  PaginationQuery,
+  PublicUserProfileDto,
+  UpdateUserProfileRequest,
+  UserProfileDto,
+} from '@/types/api';
+
+export const userService = {
+  getCurrentProfile(): Promise<UserProfileDto> {
+    return apiClient.get<UserProfileDto>('/api/users/me');
+  },
+
+  updateCurrentProfile(payload: UpdateUserProfileRequest): Promise<UserProfileDto> {
+    return apiClient.put<UserProfileDto>('/api/users/me', payload);
+  },
+
+  getPublicProfile(userId: string): Promise<PublicUserProfileDto> {
+    return apiClient.get<PublicUserProfileDto>(`/api/users/${userId}`);
+  },
+
+  getUserListings(
+    userId: string,
+    pagination: PaginationQuery = { page: 1, pageSize: 20 }
+  ): Promise<PagedResponse<ListingSummaryDto>> {
+    return apiClient.get<PagedResponse<ListingSummaryDto>>(`/api/users/${userId}/listings`, {
+      page: pagination.page,
+      pageSize: pagination.pageSize,
+    });
+  },
+};
