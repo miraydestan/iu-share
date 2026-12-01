@@ -1,11 +1,20 @@
 using IUShare.API.Extensions;
+using IUShare.API.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddApiServices();
+builder.Services.AddApiServices(builder.Configuration);
+builder.Services.AddApplicationServices();
 builder.Services.AddDatabase(builder.Configuration);
 
 var app = builder.Build();
+
+if (ServiceCollectionExtensions.HasConfiguredTrustedProxies(builder.Configuration))
+{
+    app.UseForwardedHeaders();
+}
+
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -17,7 +26,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseRateLimiter();
 
 app.MapControllers();
 
 app.Run();
+
+public partial class Program;
