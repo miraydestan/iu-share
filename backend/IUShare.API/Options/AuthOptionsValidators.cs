@@ -188,11 +188,53 @@ public sealed class EmailOptionsValidator(IHostEnvironment hostEnvironment) : IV
     }
 }
 
-public sealed class AuthSecurityOptionsValidator : IValidateOptions<AuthSecurityOptions>
+public sealed class AuthSecurityOptionsValidator(IConfiguration? configuration = null)
+    : IValidateOptions<AuthSecurityOptions>
 {
+    private const int MinimumOtpPepperBytes = 32;
+    private const int MinimumDistinctOtpPepperCharacters = 8;
+
     public ValidateOptionsResult Validate(string? name, AuthSecurityOptions options)
     {
         var failures = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(options.OtpPepper))
+        {
+            failures.Add(
+                "AuthSecurity:OtpPepper must be configured via .NET User Secrets or environment variables.");
+        }
+        else
+        {
+            if (!string.Equals(options.OtpPepper, options.OtpPepper.Trim(), StringComparison.Ordinal))
+            {
+                failures.Add("AuthSecurity:OtpPepper must not contain leading or trailing whitespace.");
+            }
+
+            if (Encoding.UTF8.GetByteCount(options.OtpPepper) < MinimumOtpPepperBytes)
+            {
+                failures.Add(
+                    $"AuthSecurity:OtpPepper must be at least {MinimumOtpPepperBytes} UTF-8 bytes (256 bits).");
+            }
+
+            if (options.OtpPepper.Contains("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
+                options.OtpPepper.Contains("YOUR_SECRET", StringComparison.OrdinalIgnoreCase))
+            {
+                failures.Add("AuthSecurity:OtpPepper must not use a placeholder value.");
+            }
+
+            if (options.OtpPepper.Distinct().Count() < MinimumDistinctOtpPepperCharacters)
+            {
+                failures.Add(
+                    $"AuthSecurity:OtpPepper has insufficient entropy (must contain at least {MinimumDistinctOtpPepperCharacters} distinct characters).");
+            }
+
+            var jwtSigningKey = configuration?[$"{JwtOptions.SectionName}:{nameof(JwtOptions.SigningKey)}"];
+            if (!string.IsNullOrEmpty(jwtSigningKey) &&
+                string.Equals(options.OtpPepper, jwtSigningKey, StringComparison.Ordinal))
+            {
+                failures.Add("AuthSecurity:OtpPepper must be independent of Jwt:SigningKey.");
+            }
+        }
 
         if (options.AllowedEmailDomains is null || options.AllowedEmailDomains.Length == 0)
         {
@@ -274,6 +316,26 @@ public sealed class AuthSecurityOptionsValidator : IValidateOptions<AuthSecurity
         if (options.MaxActiveRefreshTokensPerUser is < 1 or > 50)
         {
             failures.Add("AuthSecurity:MaxActiveRefreshTokensPerUser must be between 1 and 50.");
+        }
+
+        if (options.RegisterRateLimitPermits is < 1 or > 10_000 || options.RegisterRateLimitWindowMinutes is < 1 or > 1440)
+        {
+            failures.Add("AuthSecurity registration rate limit settings are out of range.");
+        }
+
+        if (options.LoginRateLimitPermits is < 1 or > 10_000 || options.LoginRateLimitWindowMinutes is < 1 or > 1440)
+        {
+            failures.Add("AuthSecurity login rate limit settings are out of range.");
+        }
+
+        if (options.OtpRateLimitPermits is < 1 or > 10_000 || options.OtpRateLimitWindowMinutes is < 1 or > 1440)
+        {
+            failures.Add("AuthSecurity OTP rate limit settings are out of range.");
+        }
+
+        if (options.RefreshRateLimitPermits is < 1 or > 10_000 || options.RefreshRateLimitWindowMinutes is < 1 or > 1440)
+        {
+            failures.Add("AuthSecurity refresh rate limit settings are out of range.");
         }
 
         return failures.Count > 0

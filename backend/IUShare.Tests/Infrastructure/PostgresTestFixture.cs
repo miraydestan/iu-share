@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -6,11 +7,13 @@ using IUShare.API.Data;
 using IUShare.API.Models;
 using IUShare.API.Models.Enums;
 using IUShare.API.Services.Implementations;
+using IUShare.API.Services.Interfaces;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace IUShare.Tests.Infrastructure;
@@ -25,6 +28,8 @@ public sealed class PostgresTestFixture : IAsyncLifetime
     public string TestConnectionString { get; private set; } = string.Empty;
 
     public IUShareWebApplicationFactory Factory { get; private set; } = null!;
+
+    public FakeEmailSender EmailSender { get; } = new();
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -66,7 +71,18 @@ public sealed class PostgresTestFixture : IAsyncLifetime
 
         try
         {
-            Factory = new IUShareWebApplicationFactory(TestConnectionString, "Testing", devIdentityEnabled: true);
+            Factory = new IUShareWebApplicationFactory(
+                TestConnectionString,
+                "Testing",
+                devIdentityEnabled: true,
+                extraConfigOverrides: new Dictionary<string, string?>
+                {
+                    ["AuthSecurity:RegisterRateLimitPermits"] = "1000",
+                    ["AuthSecurity:LoginRateLimitPermits"] = "1000",
+                    ["AuthSecurity:OtpRateLimitPermits"] = "1000",
+                    ["AuthSecurity:RefreshRateLimitPermits"] = "1000"
+                },
+                fakeEmailSender: EmailSender);
 
             using var scope = Factory.Services.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -130,11 +146,21 @@ public sealed class PostgresTestFixture : IAsyncLifetime
         return client;
     }
 
+    public HttpClient CreateAuthenticatedClient(string accessToken)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return client;
+    }
+
     public IUShareWebApplicationFactory CreateFactoryForEnvironment(
         string environmentName,
         bool? devIdentityEnabled = null,
-        IReadOnlyDictionary<string, string?>? extraConfigOverrides = null) =>
-        new(TestConnectionString, environmentName, devIdentityEnabled, extraConfigOverrides);
+        IReadOnlyDictionary<string, string?>? extraConfigOverrides = null,
+        FakeEmailSender? fakeEmailSender = null,
+        TimeProvider? timeProvider = null,
+        Action<IServiceCollection>? configureTestServices = null) =>
+        new(TestConnectionString, environmentName, devIdentityEnabled, extraConfigOverrides, fakeEmailSender, timeProvider, configureTestServices);
 
     public async Task<User> SeedUserAsync(
         string fullName,
@@ -206,9 +232,15 @@ public sealed class IUShareWebApplicationFactory(
     string connectionString,
     string environmentName,
     bool? devIdentityEnabled = null,
-    IReadOnlyDictionary<string, string?>? extraConfigOverrides = null) : WebApplicationFactory<Program>
+    IReadOnlyDictionary<string, string?>? extraConfigOverrides = null,
+    FakeEmailSender? fakeEmailSender = null,
+    TimeProvider? timeProvider = null,
+    Action<IServiceCollection>? configureTestServices = null) : WebApplicationFactory<Program>
 {
     private static readonly string EphemeralTestJwtSigningKey =
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
+    private static readonly string EphemeralTestOtpPepper =
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -221,7 +253,8 @@ public sealed class IUShareWebApplicationFactory(
             ["ConnectionStrings:DefaultConnection"] = connectionString,
             ["Jwt:Issuer"] = "IUShare.API.Tests",
             ["Jwt:Audience"] = "IUShare.Mobile.Tests",
-            ["Jwt:SigningKey"] = EphemeralTestJwtSigningKey
+            ["Jwt:SigningKey"] = EphemeralTestJwtSigningKey,
+            ["AuthSecurity:OtpPepper"] = EphemeralTestOtpPepper
         };
 
         var isDevOrTest =
@@ -256,6 +289,26 @@ public sealed class IUShareWebApplicationFactory(
         {
             configBuilder.AddInMemoryCollection(configOverrides);
         });
+
+        if (fakeEmailSender is not null || timeProvider is not null || configureTestServices is not null)
+        {
+            builder.ConfigureServices(services =>
+            {
+                if (fakeEmailSender is not null)
+                {
+                    services.RemoveAll<IEmailSender>();
+                    services.AddSingleton<IEmailSender>(fakeEmailSender);
+                }
+
+                if (timeProvider is not null)
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(timeProvider);
+                }
+
+                configureTestServices?.Invoke(services);
+            });
+        }
     }
 }
 

@@ -1,11 +1,13 @@
 using IUShare.API.DTOs.Borrowing;
 using IUShare.API.DTOs.Common;
 using IUShare.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IUShare.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/borrow-transactions")]
 public sealed class BorrowTransactionsController(IBorrowService borrowService) : ControllerBase
 {

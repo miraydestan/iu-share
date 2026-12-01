@@ -3,17 +3,22 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using IUShare.API.Authentication;
 using IUShare.API.Data;
 using IUShare.API.Models;
+using IUShare.API.Models.Enums;
 using IUShare.API.Options;
 using IUShare.API.Services.Implementations;
 using IUShare.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
 
 namespace IUShare.API.Extensions;
 
@@ -22,6 +27,10 @@ public static class ServiceCollectionExtensions
     public const string DatabaseHealthCheckName = "postgresql";
     public const string DatabaseHealthCheckTag = "database";
     public const string ListingViewsRateLimitPolicy = "listing-views";
+    public const string AuthRegisterRateLimitPolicy = "auth-register";
+    public const string AuthLoginRateLimitPolicy = "auth-login";
+    public const string AuthOtpRateLimitPolicy = "auth-otp";
+    public const string AuthRefreshRateLimitPolicy = "auth-refresh";
     public const string KnownProxiesConfigKey = "ReverseProxy:KnownProxies";
 
     private static readonly JsonSerializerOptions ProblemJsonOptions = new(JsonSerializerDefaults.Web);
@@ -102,6 +111,66 @@ public static class ServiceCollectionExtensions
                         AutoReplenishment = true
                     });
             });
+
+            options.AddPolicy(AuthRegisterRateLimitPolicy, httpContext =>
+            {
+                var authSecurity = httpContext.RequestServices.GetRequiredService<IOptions<AuthSecurityOptions>>().Value;
+                var ipKey = ResolveIpRateLimitKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    $"auth-register:{ipKey}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = authSecurity.RegisterRateLimitPermits,
+                        Window = TimeSpan.FromMinutes(authSecurity.RegisterRateLimitWindowMinutes),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(AuthLoginRateLimitPolicy, httpContext =>
+            {
+                var authSecurity = httpContext.RequestServices.GetRequiredService<IOptions<AuthSecurityOptions>>().Value;
+                var ipKey = ResolveIpRateLimitKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    $"auth-login:{ipKey}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = authSecurity.LoginRateLimitPermits,
+                        Window = TimeSpan.FromMinutes(authSecurity.LoginRateLimitWindowMinutes),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(AuthOtpRateLimitPolicy, httpContext =>
+            {
+                var authSecurity = httpContext.RequestServices.GetRequiredService<IOptions<AuthSecurityOptions>>().Value;
+                var ipKey = ResolveIpRateLimitKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    $"auth-otp:{ipKey}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = authSecurity.OtpRateLimitPermits,
+                        Window = TimeSpan.FromMinutes(authSecurity.OtpRateLimitWindowMinutes),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(AuthRefreshRateLimitPolicy, httpContext =>
+            {
+                var authSecurity = httpContext.RequestServices.GetRequiredService<IOptions<AuthSecurityOptions>>().Value;
+                var ipKey = ResolveIpRateLimitKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    $"auth-refresh:{ipKey}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = authSecurity.RefreshRateLimitPermits,
+                        Window = TimeSpan.FromMinutes(authSecurity.RefreshRateLimitWindowMinutes),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
         });
 
         services
@@ -136,9 +205,19 @@ public static class ServiceCollectionExtensions
                 document.Info.Title = "IUShare API";
                 document.Info.Version = "v1";
                 document.Info.Description =
-                    "IUShare university marketplace REST API (Phase 2). " +
-                    "Write and user-scoped endpoints currently use the temporary Development-only 'X-Dev-User-Id' header " +
-                    "and will transition to JWT Bearer authentication in Phase 3.";
+                    "IUShare university marketplace REST API (Phase 3). " +
+                    "Protected endpoints use JWT Bearer authentication with verified Istanbul University student accounts.";
+
+                document.Components ??= new OpenApiComponents();
+                document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+                document.Components.SecuritySchemes[JwtBearerDefaults.AuthenticationScheme] = new OpenApiSecurityScheme
+                {
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                    Description = "Enter a valid JWT access token obtained from POST /api/auth/login."
+                };
+
                 return Task.CompletedTask;
             });
         });
@@ -165,7 +244,6 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(AuthSecurityOptions.SectionName)
             .ValidateOnStart();
 
-        // Phase 3.1 foundational service registrations; full JWT/auth flows will be wired in Phase 3.2+.
         services.Configure<PasswordHasherOptions>(options =>
         {
             options.CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV3;
@@ -174,13 +252,89 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+        services.TryAddSingleton<IUniversityEmailValidator, UniversityEmailValidator>();
+        services.TryAddSingleton<ITokenService, TokenService>();
+        services.TryAddSingleton<IEmailTemplateRenderer, EmailTemplateRenderer>();
+
+        services.TryAddScoped<SmtpEmailSender>();
+        services.TryAddScoped<ConsoleEmailSender>();
+        services.TryAddScoped<IEmailSender>(serviceProvider =>
+        {
+            var emailOptions = serviceProvider.GetRequiredService<IOptions<EmailOptions>>().Value;
+            return string.Equals(emailOptions.Provider, EmailOptions.SmtpProvider, StringComparison.OrdinalIgnoreCase)
+                ? serviceProvider.GetRequiredService<SmtpEmailSender>()
+                : serviceProvider.GetRequiredService<ConsoleEmailSender>();
+        });
+
+        services.ConfigureOptions<JwtBearerOptionsSetup>();
+
+        services
+            .AddAuthentication(options =>
+            {
+                options.DefaultScheme = AuthorizationPolicies.PolicySchemeName;
+                options.DefaultAuthenticateScheme = AuthorizationPolicies.PolicySchemeName;
+                options.DefaultChallengeScheme = AuthorizationPolicies.PolicySchemeName;
+            })
+            .AddPolicyScheme(
+                AuthorizationPolicies.PolicySchemeName,
+                "JWT Bearer (with strict Development/Testing fallback when explicitly enabled)",
+                options =>
+                {
+                    options.ForwardDefaultSelector = httpContext =>
+                    {
+                        if (httpContext.Request.Headers.ContainsKey("Authorization"))
+                        {
+                            return JwtBearerDefaults.AuthenticationScheme;
+                        }
+
+                        var hostEnvironment = httpContext.RequestServices.GetRequiredService<IHostEnvironment>();
+                        var config = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+                        var allowDevIdentity =
+                            (hostEnvironment.IsDevelopment() || hostEnvironment.IsEnvironment("Testing")) &&
+                            config.GetValue<bool>(DevelopmentCurrentUserContext.DevIdentityEnabledConfigKey);
+
+                        if (allowDevIdentity &&
+                            httpContext.Request.Headers.ContainsKey(DevelopmentCurrentUserContext.DevUserIdHeaderName))
+                        {
+                            return DevIdentityAuthenticationHandler.SchemeName;
+                        }
+
+                        return JwtBearerDefaults.AuthenticationScheme;
+                    };
+                })
+            .AddJwtBearer()
+            .AddScheme<AuthenticationSchemeOptions, DevIdentityAuthenticationHandler>(
+                DevIdentityAuthenticationHandler.SchemeName,
+                _ => { });
+
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(AuthorizationPolicies.VerifiedUser, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireClaim(TokenService.EmailVerifiedClaimType, "true");
+            });
+
+            options.AddPolicy(AuthorizationPolicies.AdminOnly, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireRole(UserRole.Admin.ToString());
+            });
+
+            options.AddPolicy(AuthorizationPolicies.StudentOrAdmin, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireRole(UserRole.Student.ToString(), UserRole.Admin.ToString());
+            });
+        });
 
         return services;
     }
 
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
-        services.AddScoped<ICurrentUserContext, DevelopmentCurrentUserContext>();
+        services.AddScoped<ICurrentUserContext, JwtCurrentUserContext>();
+        services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IListingService, ListingService>();
         services.AddScoped<IListingImageService, ListingImageService>();
@@ -243,9 +397,13 @@ public static class ServiceCollectionExtensions
 
     private static string ResolveRateLimitPartitionKey(HttpContext httpContext)
     {
-        // Phase 3 readiness: use authenticated, framework-validated principal claims when present.
-        // Never trust raw unvalidated client headers (such as X-Dev-User-Id).
-        if (httpContext.User.Identity?.IsAuthenticated == true)
+        // Use authenticated, framework-validated JWT principal claims when present.
+        // Never allow Development-only X-Dev-User-Id headers to bypass IP rate limiting.
+        if (httpContext.User.Identity?.IsAuthenticated == true &&
+            !string.Equals(
+                httpContext.User.Identity.AuthenticationType,
+                DevIdentityAuthenticationHandler.SchemeName,
+                StringComparison.Ordinal))
         {
             var authenticatedUserId =
                 httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ??
@@ -257,6 +415,9 @@ public static class ServiceCollectionExtensions
             }
         }
 
-        return $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}";
+        return ResolveIpRateLimitKey(httpContext);
     }
+
+    private static string ResolveIpRateLimitKey(HttpContext httpContext) =>
+        $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}";
 }

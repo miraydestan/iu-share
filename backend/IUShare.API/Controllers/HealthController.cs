@@ -1,11 +1,13 @@
 using IUShare.API.DTOs;
 using IUShare.API.Extensions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace IUShare.API.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("api/health")]
 public class HealthController(
     IHostEnvironment environment,

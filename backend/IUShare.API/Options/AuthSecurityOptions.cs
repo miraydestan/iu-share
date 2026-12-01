@@ -5,6 +5,13 @@ public sealed class AuthSecurityOptions
     public const string SectionName = "AuthSecurity";
 
     /// <summary>
+    /// Dedicated server-side secret pepper (>= 32 UTF-8 bytes) used exclusively for keyed HMAC-SHA256
+    /// hashing of low-entropy OTP codes (email verification and password reset).
+    /// Must be independent of Jwt:SigningKey and supplied via .NET User Secrets or environment variables.
+    /// </summary>
+    public string OtpPepper { get; set; } = string.Empty;
+
+    /// <summary>
     /// Exact university email domains permitted for student/staff registration.
     /// Configured via appsettings.json (initialized empty here to avoid ConfigurationBinder appending duplicates).
     /// </summary>
@@ -37,4 +44,20 @@ public sealed class AuthSecurityOptions
     public bool RequireVerifiedEmailForLogin { get; set; } = true;
 
     public int MaxActiveRefreshTokensPerUser { get; set; } = 10;
+
+    public int RegisterRateLimitPermits { get; set; } = 10;
+
+    public int RegisterRateLimitWindowMinutes { get; set; } = 15;
+
+    public int LoginRateLimitPermits { get; set; } = 15;
+
+    public int LoginRateLimitWindowMinutes { get; set; } = 5;
+
+    public int OtpRateLimitPermits { get; set; } = 10;
+
+    public int OtpRateLimitWindowMinutes { get; set; } = 5;
+
+    public int RefreshRateLimitPermits { get; set; } = 30;
+
+    public int RefreshRateLimitWindowMinutes { get; set; } = 5;
 }

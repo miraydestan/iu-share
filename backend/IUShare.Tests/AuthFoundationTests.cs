@@ -21,6 +21,7 @@ namespace IUShare.Tests;
 public sealed class AuthFoundationTests(PostgresTestFixture fixture, ITestOutputHelper output)
 {
     private const string ValidJwtSigningKey = "9fK2mP7xQ4vL8nR1wT6yB3cH5jD0sA2eZ8uX4qM7";
+    private const string ValidOtpPepper = "3xR9pL2mK8nQ5vW1cT7yH4jB6sF0dG2zA9uE3qN8";
 
     // =========================================================================
     // 1. Options Validator Unit Tests
@@ -191,6 +192,7 @@ public sealed class AuthFoundationTests(PostgresTestFixture fixture, ITestOutput
         var validator = new AuthSecurityOptionsValidator();
         var validOptions = new AuthSecurityOptions
         {
+            OtpPepper = ValidOtpPepper,
             AllowedEmailDomains = ["ogr.iu.edu.tr", "istanbul.edu.tr"]
         };
         Assert.True(validator.Validate(null, validOptions).Succeeded);
@@ -210,18 +212,20 @@ public sealed class AuthFoundationTests(PostgresTestFixture fixture, ITestOutput
 
         foreach (var badDomain in invalidDomains)
         {
-            var badOptions = new AuthSecurityOptions { AllowedEmailDomains = [badDomain] };
+            var badOptions = new AuthSecurityOptions { OtpPepper = ValidOtpPepper, AllowedEmailDomains = [badDomain] };
             Assert.True(validator.Validate(null, badOptions).Failed, $"Expected domain '{badDomain}' to fail.");
         }
 
         var duplicateDomainOptions = new AuthSecurityOptions
         {
+            OtpPepper = ValidOtpPepper,
             AllowedEmailDomains = ["ogr.iu.edu.tr", "OGR.IU.EDU.TR"]
         };
         Assert.True(validator.Validate(null, duplicateDomainOptions).Failed);
 
         var badCooldownOptions = new AuthSecurityOptions
         {
+            OtpPepper = ValidOtpPepper,
             AllowedEmailDomains = ["ogr.iu.edu.tr", "istanbul.edu.tr"],
             PasswordResetResendCooldownSeconds = 5,
             MinPasswordLength = 40,

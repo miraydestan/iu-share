@@ -1,5 +1,6 @@
 using IUShare.API.DTOs.Listings;
 using IUShare.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IUShare.API.Controllers;
@@ -12,6 +13,7 @@ public sealed class ListingImagesController(IListingImageService listingImageSer
     /// Lists image metadata for a non-deleted listing ordered by primary flag and display order.
     /// </summary>
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(IReadOnlyList<ListingImageDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<ListingImageDto>>> GetImages(
@@ -26,6 +28,7 @@ public sealed class ListingImagesController(IListingImageService listingImageSer
     /// Adds image metadata for a listing (metadata-only; cloud storage upload integration is planned later).
     /// </summary>
     [HttpPost]
+    [Authorize]
     [ProducesResponseType(typeof(ListingImageDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -44,6 +47,7 @@ public sealed class ListingImagesController(IListingImageService listingImageSer
     /// Updates the display order of a listing image.
     /// </summary>
     [HttpPatch("{imageId:guid}/order")]
+    [Authorize]
     [ProducesResponseType(typeof(ListingImageDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -63,6 +67,7 @@ public sealed class ListingImagesController(IListingImageService listingImageSer
     /// Marks a listing image as the primary cover image, demoting any previous primary image atomically.
     /// </summary>
     [HttpPatch("{imageId:guid}/primary")]
+    [Authorize]
     [ProducesResponseType(typeof(ListingImageDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -80,6 +85,7 @@ public sealed class ListingImagesController(IListingImageService listingImageSer
     /// Removes image metadata from a listing and promotes the next image if the primary image was removed.
     /// </summary>
     [HttpDelete("{imageId:guid}")]
+    [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]

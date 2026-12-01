@@ -1,11 +1,13 @@
 using IUShare.API.DTOs.Common;
 using IUShare.API.DTOs.Messaging;
 using IUShare.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IUShare.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/conversations")]
 public sealed class ConversationsController(IMessagingService messagingService) : ControllerBase
 {

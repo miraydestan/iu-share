@@ -2,6 +2,7 @@ using IUShare.API.DTOs.Common;
 using IUShare.API.DTOs.Listings;
 using IUShare.API.DTOs.Users;
 using IUShare.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IUShare.API.Controllers;
@@ -11,9 +12,10 @@ namespace IUShare.API.Controllers;
 public sealed class UsersController(IUserService userService) : ControllerBase
 {
     /// <summary>
-    /// Gets the current user's non-auth profile (Development-only X-Dev-User-Id header until Phase 3 JWT).
+    /// Gets the current authenticated user's profile.
     /// </summary>
     [HttpGet("me")]
+    [Authorize]
     [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -24,9 +26,10 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     }
 
     /// <summary>
-    /// Updates editable non-auth profile fields for the current user (Development-only until Phase 3 JWT).
+    /// Updates editable non-auth profile fields for the current authenticated user.
     /// </summary>
     [HttpPut("me")]
+    [Authorize]
     [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -43,6 +46,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     /// Gets a student's public profile without exposing email or internal account fields.
     /// </summary>
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(PublicUserProfileDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PublicUserProfileDto>> GetPublicProfile(
@@ -57,6 +61,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     /// Gets paginated active listings published by the specified user.
     /// </summary>
     [HttpGet("{id:guid}/listings")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(PagedResponse<ListingSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PagedResponse<ListingSummaryDto>>> GetUserListings(
