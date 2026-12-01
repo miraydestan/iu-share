@@ -1,0 +1,213 @@
+using IUShare.API.Data;
+using IUShare.API.DTOs.Listings;
+using IUShare.API.Exceptions;
+using IUShare.API.Models;
+using IUShare.API.Services.Interfaces;
+using IUShare.API.Validators;
+using Microsoft.EntityFrameworkCore;
+
+namespace IUShare.API.Services.Implementations;
+
+public sealed class ListingImageService(
+    ApplicationDbContext dbContext,
+    ICurrentUserContext currentUserContext) : IListingImageService
+{
+    public async Task<IReadOnlyList<ListingImageDto>> GetImagesAsync(
+        Guid listingId,
+        CancellationToken cancellationToken = default)
+    {
+        var listing = await dbContext.Listings
+            .AsNoTracking()
+            .Where(l => l.Id == listingId && !l.IsDeleted)
+            .Select(l => new { l.Id, l.OwnerId, l.Status })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException("Listing not found.");
+
+        if (listing.Status is Models.Enums.ListingStatus.Archived or Models.Enums.ListingStatus.Cancelled)
+        {
+            var currentUserId = await currentUserContext.GetOptionalUserIdAsync(cancellationToken);
+            if (currentUserId != listing.OwnerId)
+            {
+                throw new NotFoundException("Listing not found.");
+            }
+        }
+
+        return await dbContext.ListingImages
+            .AsNoTracking()
+            .Where(li => li.ListingId == listingId)
+            .OrderByDescending(li => li.IsPrimary)
+            .ThenBy(li => li.DisplayOrder)
+            .ThenBy(li => li.CreatedAtUtc)
+            .Select(li => MapToDto(li))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<ListingImageDto> AddImageAsync(
+        Guid listingId,
+        AddListingImageRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+        ListingValidator.ValidateAddImageRequest(request);
+
+        var listing = await dbContext.Listings
+            .AsNoTracking()
+            .Where(l => l.Id == listingId && !l.IsDeleted)
+            .Select(l => new { l.Id, l.OwnerId })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException("Listing not found.");
+
+        if (listing.OwnerId != currentUserId)
+        {
+            throw new ForbiddenException("Only the listing owner can add images to this listing.");
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var existingPrimary = await dbContext.ListingImages
+            .FirstOrDefaultAsync(li => li.ListingId == listingId && li.IsPrimary, cancellationToken);
+
+        var shouldBePrimary = request.IsPrimary || existingPrimary is null;
+
+        if (shouldBePrimary && existingPrimary is not null)
+        {
+            existingPrimary.IsPrimary = false;
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        var image = new ListingImage
+        {
+            ListingId = listingId,
+            ImageUrl = request.ImageUrl.Trim(),
+            StorageKey = string.IsNullOrWhiteSpace(request.StorageKey) ? null : request.StorageKey.Trim(),
+            ContentType = string.IsNullOrWhiteSpace(request.ContentType) ? null : request.ContentType.Trim().ToLowerInvariant(),
+            FileSizeBytes = request.FileSizeBytes,
+            DisplayOrder = request.DisplayOrder,
+            IsPrimary = shouldBePrimary
+        };
+
+        dbContext.ListingImages.Add(image);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return MapToDto(image);
+    }
+
+    public async Task<ListingImageDto> UpdateDisplayOrderAsync(
+        Guid listingId,
+        Guid imageId,
+        UpdateListingImageOrderRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+
+        if (request.DisplayOrder < 0)
+        {
+            throw new ValidationException("displayOrder", "DisplayOrder cannot be negative.");
+        }
+
+        var image = await LoadOwnedImageAsync(listingId, imageId, currentUserId, cancellationToken);
+
+        image.DisplayOrder = request.DisplayOrder;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return MapToDto(image);
+    }
+
+    public async Task<ListingImageDto> SetPrimaryImageAsync(
+        Guid listingId,
+        Guid imageId,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+        var image = await LoadOwnedImageAsync(listingId, imageId, currentUserId, cancellationToken);
+
+        if (image.IsPrimary)
+        {
+            return MapToDto(image);
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var currentPrimary = await dbContext.ListingImages
+            .FirstOrDefaultAsync(li => li.ListingId == listingId && li.IsPrimary, cancellationToken);
+
+        if (currentPrimary is not null && currentPrimary.Id != image.Id)
+        {
+            currentPrimary.IsPrimary = false;
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        image.IsPrimary = true;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return MapToDto(image);
+    }
+
+    public async Task RemoveImageAsync(
+        Guid listingId,
+        Guid imageId,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+        var image = await LoadOwnedImageAsync(listingId, imageId, currentUserId, cancellationToken);
+        var wasPrimary = image.IsPrimary;
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        dbContext.ListingImages.Remove(image);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (wasPrimary)
+        {
+            var nextPrimary = await dbContext.ListingImages
+                .Where(li => li.ListingId == listingId)
+                .OrderBy(li => li.DisplayOrder)
+                .ThenBy(li => li.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (nextPrimary is not null)
+            {
+                nextPrimary.IsPrimary = true;
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task<ListingImage> LoadOwnedImageAsync(
+        Guid listingId,
+        Guid imageId,
+        Guid currentUserId,
+        CancellationToken cancellationToken)
+    {
+        var listing = await dbContext.Listings
+            .AsNoTracking()
+            .Where(l => l.Id == listingId && !l.IsDeleted)
+            .Select(l => new { l.Id, l.OwnerId })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException("Listing not found.");
+
+        if (listing.OwnerId != currentUserId)
+        {
+            throw new ForbiddenException("Only the listing owner can manage images for this listing.");
+        }
+
+        return await dbContext.ListingImages
+            .FirstOrDefaultAsync(li => li.Id == imageId && li.ListingId == listingId, cancellationToken)
+            ?? throw new NotFoundException("Listing image not found.");
+    }
+
+    private static ListingImageDto MapToDto(ListingImage li) =>
+        new(
+            li.Id,
+            li.ListingId,
+            li.ImageUrl,
+            li.ContentType,
+            li.FileSizeBytes,
+            li.DisplayOrder,
+            li.IsPrimary,
+            li.CreatedAtUtc);
+}
