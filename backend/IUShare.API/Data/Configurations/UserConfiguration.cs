@@ -14,6 +14,15 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             table.HasCheckConstraint(
                 "ck_users_email_lowercase",
                 "email = lower(email)");
+            table.HasCheckConstraint(
+                "ck_users_email_verification_consistency",
+                "(is_email_verified = false AND email_verified_at_utc IS NULL) OR (is_email_verified = true AND email_verified_at_utc IS NOT NULL)");
+            table.HasCheckConstraint(
+                "ck_users_failed_login_count_non_negative",
+                "failed_login_count >= 0");
+            table.HasCheckConstraint(
+                "ck_users_token_version_non_negative",
+                "token_version >= 0");
         });
 
         builder.HasKey(u => u.Id)
@@ -72,6 +81,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasDefaultValue(false)
             .IsRequired();
 
+        builder.Property(u => u.EmailVerifiedAtUtc)
+            .HasColumnName("email_verified_at_utc")
+            .HasColumnType("timestamp with time zone");
+
         builder.Property(u => u.IsVerifiedStudent)
             .HasColumnName("is_verified_student")
             .HasDefaultValue(false)
@@ -81,6 +94,24 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasColumnName("is_active")
             .HasDefaultValue(true)
             .ValueGeneratedNever()
+            .IsRequired();
+
+        builder.Property(u => u.PasswordChangedAtUtc)
+            .HasColumnName("password_changed_at_utc")
+            .HasColumnType("timestamp with time zone");
+
+        builder.Property(u => u.FailedLoginCount)
+            .HasColumnName("failed_login_count")
+            .HasDefaultValue(0)
+            .IsRequired();
+
+        builder.Property(u => u.LockoutEndUtc)
+            .HasColumnName("lockout_end_utc")
+            .HasColumnType("timestamp with time zone");
+
+        builder.Property(u => u.TokenVersion)
+            .HasColumnName("token_version")
+            .HasDefaultValue(0)
             .IsRequired();
 
         builder.Property(u => u.LastLoginAtUtc)

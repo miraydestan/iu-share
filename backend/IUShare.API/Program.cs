@@ -4,6 +4,7 @@ using IUShare.API.Middleware;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApiServices(builder.Configuration);
+builder.Services.AddAuthenticationFoundation();
 builder.Services.AddApplicationServices();
 builder.Services.AddDatabase(builder.Configuration);
 
@@ -26,7 +27,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
 app.UseRateLimiter();
+app.UseAuthorization();
 
 app.MapControllers();
 

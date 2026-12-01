@@ -4,8 +4,12 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace IUShare.API.Data;
 
-public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
+public class ApplicationDbContext(
+    DbContextOptions<ApplicationDbContext> options,
+    TimeProvider? timeProvider = null) : DbContext(options)
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public DbSet<User> Users => Set<User>();
 
     public DbSet<Listing> Listings => Set<Listing>();
@@ -23,6 +27,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Message> Messages => Set<Message>();
 
     public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
+
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -47,7 +57,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
     private void PrepareEntriesForSave()
     {
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         foreach (var entry in ChangeTracker.Entries())
         {

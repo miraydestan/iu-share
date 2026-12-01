@@ -50,3 +50,9 @@ public sealed class NotFoundException(string message)
 
 public sealed class ConflictException(string message)
     : ApiException(StatusCodes.Status409Conflict, "Conflict", message);
+
+public sealed class TooManyRequestsException(string message)
+    : ApiException(StatusCodes.Status429TooManyRequests, "Too Many Requests", message);
+
+public sealed class ServiceUnavailableException(string message)
+    : ApiException(StatusCodes.Status503ServiceUnavailable, "Service Unavailable", message);

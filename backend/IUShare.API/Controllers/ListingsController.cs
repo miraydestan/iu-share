@@ -2,6 +2,7 @@ using IUShare.API.DTOs.Common;
 using IUShare.API.DTOs.Listings;
 using IUShare.API.Extensions;
 using IUShare.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -16,6 +17,7 @@ public sealed class ListingsController(IListingService listingService) : Control
     /// Archived and Cancelled statuses are restricted to the listing owner).
     /// </summary>
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(PagedResponse<ListingSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -32,6 +34,7 @@ public sealed class ListingsController(IListingService listingService) : Control
     /// Retrieves a single non-deleted listing by ID without mutating its view count.
     /// </summary>
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(ListingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ListingDetailDto>> GetById(
@@ -46,6 +49,7 @@ public sealed class ListingsController(IListingService listingService) : Control
     /// Explicitly increments the listing's view count (owner views are ignored and repeated views per viewer are deduplicated).
     /// </summary>
     [HttpPost("{id:guid}/views")]
+    [AllowAnonymous]
     [EnableRateLimiting(ServiceCollectionExtensions.ListingViewsRateLimitPolicy)]
     [ProducesResponseType(typeof(ListingViewCountResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -59,9 +63,10 @@ public sealed class ListingsController(IListingService listingService) : Control
     }
 
     /// <summary>
-    /// Creates a new listing owned by the current development user (Development-only X-Dev-User-Id until Phase 3 JWT).
+    /// Creates a new listing owned by the current authenticated user.
     /// </summary>
     [HttpPost]
+    [Authorize]
     [ProducesResponseType(typeof(ListingDetailDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -74,9 +79,10 @@ public sealed class ListingsController(IListingService listingService) : Control
     }
 
     /// <summary>
-    /// Updates an existing listing owned by the current development user.
+    /// Updates an existing listing owned by the current authenticated user.
     /// </summary>
     [HttpPut("{id:guid}")]
+    [Authorize]
     [ProducesResponseType(typeof(ListingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -96,6 +102,7 @@ public sealed class ListingsController(IListingService listingService) : Control
     /// Transitions a listing's status when permitted by ownership and transaction state.
     /// </summary>
     [HttpPatch("{id:guid}/status")]
+    [Authorize]
     [ProducesResponseType(typeof(ListingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -112,9 +119,10 @@ public sealed class ListingsController(IListingService listingService) : Control
     }
 
     /// <summary>
-    /// Soft-deletes a listing owned by the current development user.
+    /// Soft-deletes a listing owned by the current authenticated user.
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]

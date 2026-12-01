@@ -1,11 +1,13 @@
 using IUShare.API.DTOs.Common;
 using IUShare.API.DTOs.Notifications;
 using IUShare.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IUShare.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/notifications")]
 public sealed class NotificationsController(INotificationService notificationService) : ControllerBase
 {

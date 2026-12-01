@@ -26,9 +26,19 @@ public class User
 
     public bool IsEmailVerified { get; set; }
 
+    public DateTime? EmailVerifiedAtUtc { get; set; }
+
     public bool IsVerifiedStudent { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    public DateTime? PasswordChangedAtUtc { get; set; }
+
+    public int FailedLoginCount { get; set; }
+
+    public DateTime? LockoutEndUtc { get; set; }
+
+    public int TokenVersion { get; set; }
 
     public DateTime? LastLoginAtUtc { get; set; }
 
@@ -49,4 +59,10 @@ public class User
     public ICollection<Conversation> ConversationsAsOwner { get; set; } = new List<Conversation>();
 
     public ICollection<Conversation> ConversationsAsParticipant { get; set; } = new List<Conversation>();
+
+    public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
+
+    public ICollection<EmailVerificationToken> EmailVerificationTokens { get; set; } = new List<EmailVerificationToken>();
+
+    public ICollection<PasswordResetToken> PasswordResetTokens { get; set; } = new List<PasswordResetToken>();
 }
