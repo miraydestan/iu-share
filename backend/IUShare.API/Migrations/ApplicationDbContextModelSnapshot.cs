@@ -283,6 +283,87 @@ namespace IUShare.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.EmailVerificationToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at_utc");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_email_verification_tokens");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("ix_email_verification_tokens_expires_at_utc");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_email_verification_tokens_user_id_active")
+                        .HasFilter("consumed_at_utc IS NULL AND revoked_at_utc IS NULL");
+
+                    b.HasIndex("UserId", "CreatedAtUtc")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_email_verification_tokens_user_id_created_at");
+
+                    b.HasIndex("UserId", "TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_email_verification_tokens_user_id_token_hash");
+
+                    b.ToTable("email_verification_tokens", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_email_verification_tokens_attempt_count_non_negative", "attempt_count >= 0");
+
+                            t.HasCheckConstraint("ck_email_verification_tokens_consumed_after_created", "consumed_at_utc IS NULL OR consumed_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_email_verification_tokens_consumed_or_revoked_only", "consumed_at_utc IS NULL OR revoked_at_utc IS NULL");
+
+                            t.HasCheckConstraint("ck_email_verification_tokens_email_lowercase", "email = lower(email)");
+
+                            t.HasCheckConstraint("ck_email_verification_tokens_expires_after_created", "expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_email_verification_tokens_revoked_after_created", "revoked_at_utc IS NULL OR revoked_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_email_verification_tokens_token_hash_not_blank", "length(btrim(token_hash)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("IUShare.API.Models.Favorite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -674,6 +755,175 @@ namespace IUShare.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.PasswordResetToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at_utc");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<string>("RequestedByIp")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("requested_by_ip");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_password_reset_tokens");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("ix_password_reset_tokens_expires_at_utc");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_password_reset_tokens_user_id_active")
+                        .HasFilter("consumed_at_utc IS NULL AND revoked_at_utc IS NULL");
+
+                    b.HasIndex("UserId", "CreatedAtUtc")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_password_reset_tokens_user_id_created_at");
+
+                    b.HasIndex("UserId", "TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_password_reset_tokens_user_id_token_hash");
+
+                    b.ToTable("password_reset_tokens", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_password_reset_tokens_attempt_count_non_negative", "attempt_count >= 0");
+
+                            t.HasCheckConstraint("ck_password_reset_tokens_consumed_after_created", "consumed_at_utc IS NULL OR consumed_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_password_reset_tokens_consumed_or_revoked_only", "consumed_at_utc IS NULL OR revoked_at_utc IS NULL");
+
+                            t.HasCheckConstraint("ck_password_reset_tokens_expires_after_created", "expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_password_reset_tokens_revoked_after_created", "revoked_at_utc IS NULL OR revoked_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_password_reset_tokens_token_hash_not_blank", "length(btrim(token_hash)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.RefreshToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("CreatedByIp")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("created_by_ip");
+
+                    b.Property<string>("DeviceName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("device_name");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("family_id");
+
+                    b.Property<Guid?>("ReplacedByTokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaced_by_token_id");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("revoked_reason");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refresh_tokens");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("ix_refresh_tokens_expires_at_utc");
+
+                    b.HasIndex("FamilyId")
+                        .HasDatabaseName("ix_refresh_tokens_family_id");
+
+                    b.HasIndex("ReplacedByTokenId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_refresh_tokens_replaced_by_token_id")
+                        .HasFilter("replaced_by_token_id IS NOT NULL");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_refresh_tokens_token_hash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_refresh_tokens_user_id_active")
+                        .HasFilter("revoked_at_utc IS NULL");
+
+                    b.ToTable("refresh_tokens", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_refresh_tokens_expires_after_created", "expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_family_id_not_empty", "family_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_replaced_by_not_self", "replaced_by_token_id IS NULL OR replaced_by_token_id <> id");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_replaced_implies_revoked", "replaced_by_token_id IS NULL OR revoked_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_revoked_after_created", "revoked_at_utc IS NULL OR revoked_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_revoked_reason_requires_revoked", "revoked_reason IS NULL OR revoked_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_refresh_tokens_token_hash_not_blank", "length(btrim(token_hash)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("IUShare.API.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -700,10 +950,20 @@ namespace IUShare.API.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("email");
 
+                    b.Property<DateTime?>("EmailVerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_verified_at_utc");
+
                     b.Property<string>("Faculty")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
                         .HasColumnName("faculty");
+
+                    b.Property<int>("FailedLoginCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("failed_login_count");
 
                     b.Property<string>("FullName")
                         .IsRequired()
@@ -737,6 +997,14 @@ namespace IUShare.API.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_login_at_utc");
 
+                    b.Property<DateTime?>("LockoutEndUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lockout_end_utc");
+
+                    b.Property<DateTime?>("PasswordChangedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("password_changed_at_utc");
+
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")
@@ -749,6 +1017,12 @@ namespace IUShare.API.Migrations
                         .HasColumnType("character varying(32)")
                         .HasDefaultValue("Student")
                         .HasColumnName("role");
+
+                    b.Property<int>("TokenVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("token_version");
 
                     b.Property<string>("University")
                         .IsRequired()
@@ -778,6 +1052,12 @@ namespace IUShare.API.Migrations
                     b.ToTable("users", null, t =>
                         {
                             t.HasCheckConstraint("ck_users_email_lowercase", "email = lower(email)");
+
+                            t.HasCheckConstraint("ck_users_email_verification_consistency", "(is_email_verified = false AND email_verified_at_utc IS NULL) OR (is_email_verified = true AND email_verified_at_utc IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_users_failed_login_count_non_negative", "failed_login_count >= 0");
+
+                            t.HasCheckConstraint("ck_users_token_version_non_negative", "token_version >= 0");
                         });
                 });
 
@@ -869,6 +1149,18 @@ namespace IUShare.API.Migrations
                     b.Navigation("ListingOwner");
 
                     b.Navigation("ParticipantUser");
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.EmailVerificationToken", b =>
+                {
+                    b.HasOne("IUShare.API.Models.User", "User")
+                        .WithMany("EmailVerificationTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_email_verification_tokens_users_user_id");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("IUShare.API.Models.Favorite", b =>
@@ -965,6 +1257,38 @@ namespace IUShare.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.PasswordResetToken", b =>
+                {
+                    b.HasOne("IUShare.API.Models.User", "User")
+                        .WithMany("PasswordResetTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_password_reset_tokens_users_user_id");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.RefreshToken", b =>
+                {
+                    b.HasOne("IUShare.API.Models.RefreshToken", "ReplacedByToken")
+                        .WithMany()
+                        .HasForeignKey("ReplacedByTokenId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_refresh_tokens_refresh_tokens_replaced_by_token_id");
+
+                    b.HasOne("IUShare.API.Models.User", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_refresh_tokens_users_user_id");
+
+                    b.Navigation("ReplacedByToken");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("IUShare.API.Models.BorrowRequest", b =>
                 {
                     b.Navigation("Transaction");
@@ -1003,11 +1327,17 @@ namespace IUShare.API.Migrations
 
                     b.Navigation("ConversationsAsParticipant");
 
+                    b.Navigation("EmailVerificationTokens");
+
                     b.Navigation("Favorites");
 
                     b.Navigation("Listings");
 
                     b.Navigation("Notifications");
+
+                    b.Navigation("PasswordResetTokens");
+
+                    b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IUShare.API.Data;
@@ -131,8 +132,9 @@ public sealed class PostgresTestFixture : IAsyncLifetime
 
     public IUShareWebApplicationFactory CreateFactoryForEnvironment(
         string environmentName,
-        bool? devIdentityEnabled = null) =>
-        new(TestConnectionString, environmentName, devIdentityEnabled);
+        bool? devIdentityEnabled = null,
+        IReadOnlyDictionary<string, string?>? extraConfigOverrides = null) =>
+        new(TestConnectionString, environmentName, devIdentityEnabled, extraConfigOverrides);
 
     public async Task<User> SeedUserAsync(
         string fullName,
@@ -203,8 +205,12 @@ public sealed class PostgresTestFixture : IAsyncLifetime
 public sealed class IUShareWebApplicationFactory(
     string connectionString,
     string environmentName,
-    bool? devIdentityEnabled = null) : WebApplicationFactory<Program>
+    bool? devIdentityEnabled = null,
+    IReadOnlyDictionary<string, string?>? extraConfigOverrides = null) : WebApplicationFactory<Program>
 {
+    private static readonly string EphemeralTestJwtSigningKey =
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environmentName);
@@ -212,14 +218,38 @@ public sealed class IUShareWebApplicationFactory(
 
         var configOverrides = new Dictionary<string, string?>
         {
-            ["ConnectionStrings:DefaultConnection"] = connectionString
+            ["ConnectionStrings:DefaultConnection"] = connectionString,
+            ["Jwt:Issuer"] = "IUShare.API.Tests",
+            ["Jwt:Audience"] = "IUShare.Mobile.Tests",
+            ["Jwt:SigningKey"] = EphemeralTestJwtSigningKey
         };
+
+        var isDevOrTest =
+            string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(environmentName, "Testing", StringComparison.OrdinalIgnoreCase);
+
+        if (!isDevOrTest)
+        {
+            configOverrides["Email:Provider"] = "Smtp";
+            configOverrides["Email:FromAddress"] = "noreply@iushare.edu.tr";
+            configOverrides["Email:SmtpHost"] = "smtp.iushare.edu.tr";
+            configOverrides["Email:SmtpPort"] = "587";
+            configOverrides["Email:SecurityMode"] = "StartTls";
+        }
 
         if (devIdentityEnabled.HasValue)
         {
             var flag = devIdentityEnabled.Value ? "true" : "false";
             builder.UseSetting(DevelopmentCurrentUserContext.DevIdentityEnabledConfigKey, flag);
             configOverrides[DevelopmentCurrentUserContext.DevIdentityEnabledConfigKey] = flag;
+        }
+
+        if (extraConfigOverrides is not null)
+        {
+            foreach (var (key, value) in extraConfigOverrides)
+            {
+                configOverrides[key] = value;
+            }
         }
 
         builder.ConfigureAppConfiguration((_, configBuilder) =>

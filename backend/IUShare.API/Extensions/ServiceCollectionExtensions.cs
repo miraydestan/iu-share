@@ -4,11 +4,16 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using IUShare.API.Data;
+using IUShare.API.Models;
+using IUShare.API.Options;
 using IUShare.API.Services.Implementations;
 using IUShare.API.Services.Interfaces;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace IUShare.API.Extensions;
 
@@ -137,6 +142,38 @@ public static class ServiceCollectionExtensions
                 return Task.CompletedTask;
             });
         });
+
+        return services;
+    }
+
+    public const int PasswordHasherIterationCount = 220_000;
+
+    public static IServiceCollection AddAuthenticationFoundation(this IServiceCollection services)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>());
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .ValidateOnStart();
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>());
+        services.AddOptions<EmailOptions>()
+            .BindConfiguration(EmailOptions.SectionName)
+            .ValidateOnStart();
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthSecurityOptions>, AuthSecurityOptionsValidator>());
+        services.AddOptions<AuthSecurityOptions>()
+            .BindConfiguration(AuthSecurityOptions.SectionName)
+            .ValidateOnStart();
+
+        // Phase 3.1 foundational service registrations; full JWT/auth flows will be wired in Phase 3.2+.
+        services.Configure<PasswordHasherOptions>(options =>
+        {
+            options.CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV3;
+            options.IterationCount = PasswordHasherIterationCount;
+        });
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
         return services;
     }
