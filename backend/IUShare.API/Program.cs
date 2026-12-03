@@ -1,4 +1,5 @@
 using IUShare.API.Extensions;
+using IUShare.API.Hubs;
 using IUShare.API.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,11 +28,13 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors(ServiceCollectionExtensions.CorsPolicyName);
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<ChatHub>(ChatHub.HubRoute);
 
 app.Run();
 

@@ -100,6 +100,129 @@ function getDeviceLabel(): string {
     : 'IUShare Web';
 }
 
+interface HttpTransportResponse {
+  status: number;
+  ok: boolean;
+  text(): Promise<string>;
+}
+
+/**
+ * Sends multipart FormData requests through React Native's native XMLHttpRequest
+ * transport on iOS/Android so `{ uri, name, type }` file parts stream cleanly
+ * without relying on Expo SDK 58's `expo/fetch` FormData serializer or
+ * `EXPO_PUBLIC_USE_RN_FETCH`.
+ */
+function sendMultipartViaXhr(params: {
+  url: string;
+  method: HttpMethod;
+  headers: Record<string, string>;
+  body: FormData;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}): Promise<HttpTransportResponse> {
+  return new Promise<HttpTransportResponse>((resolve, reject) => {
+    const { url, method, headers, body, timeoutMs, signal } = params;
+
+    if (signal?.aborted) {
+      reject(buildNetworkApiError(new Error('Request aborted'), false));
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    let timedOut = false;
+
+    const cleanup = () => {
+      clearTimeout(timeoutId);
+      if (signal) {
+        signal.removeEventListener('abort', onExternalAbort);
+      }
+    };
+
+    const settleResolve = (result: HttpTransportResponse) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
+
+    const settleReject = (error: unknown, isTimeout: boolean) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(buildNetworkApiError(error, isTimeout));
+    };
+
+    const onExternalAbort = () => {
+      try {
+        xhr.abort();
+      } catch {
+        // Ignore underlying XHR abort errors.
+      }
+      settleReject(new Error('Request aborted'), false);
+    };
+
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      try {
+        xhr.abort();
+      } catch {
+        // Ignore underlying XHR abort errors on timeout.
+      }
+      settleReject(new Error('Request timed out'), true);
+    }, timeoutMs);
+
+    if (signal) {
+      signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    xhr.onload = () => {
+      if (xhr.status === 0) {
+        settleReject(new Error(xhr.statusText || 'Network request failed'), timedOut);
+        return;
+      }
+
+      const rawText = typeof xhr.responseText === 'string' ? xhr.responseText : '';
+      settleResolve({
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        text: async () => rawText,
+      });
+    };
+
+    xhr.onerror = () => {
+      settleReject(new Error(xhr.statusText || 'Network request failed'), timedOut);
+    };
+
+    xhr.ontimeout = () => {
+      timedOut = true;
+      settleReject(new Error('Request timed out'), true);
+    };
+
+    xhr.onabort = () => {
+      settleReject(
+        new Error(timedOut ? 'Request timed out' : 'Request aborted'),
+        timedOut
+      );
+    };
+
+    try {
+      xhr.open(method, url, true);
+      xhr.timeout = timeoutMs;
+      for (const [key, value] of Object.entries(headers)) {
+        // Omit manual Content-Type so native XHR generates the multipart boundary.
+        if (key.toLowerCase() === 'content-type') {
+          continue;
+        }
+        xhr.setRequestHeader(key, value);
+      }
+      xhr.send(body);
+    } catch (error) {
+      settleReject(error, timedOut);
+    }
+  });
+}
+
 export class ApiClient {
   private readonly requestInterceptors: RequestInterceptor[] = [];
   private readonly sessionExpiredListeners = new Set<SessionExpiredListener>();
@@ -148,6 +271,19 @@ export class ApiClient {
     options: Omit<ApiRequestOptions, 'method' | 'body'> = {}
   ): Promise<T> {
     return this.request<T>(path, { ...options, method: 'POST', body });
+  }
+
+  public postFormData<T>(
+    path: string,
+    formData: FormData,
+    options: Omit<ApiRequestOptions, 'method' | 'body'> = {}
+  ): Promise<T> {
+    return this.request<T>(path, {
+      timeoutMs: 45_000,
+      ...options,
+      method: 'POST',
+      body: formData,
+    });
   }
 
   public put<T>(
@@ -257,7 +393,10 @@ export class ApiClient {
       ...(options.headers ?? {}),
     };
 
-    if (options.body !== undefined) {
+    const isFormDataBody =
+      typeof FormData !== 'undefined' && options.body instanceof FormData;
+
+    if (options.body !== undefined && !isFormDataBody) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -275,44 +414,67 @@ export class ApiClient {
     }
 
     const timeoutMs = options.timeoutMs ?? config.timeoutMs;
-    const controller = new AbortController();
-    let timedOut = false;
+    const useNativeXhrMultipart =
+      isFormDataBody &&
+      Platform.OS !== 'web' &&
+      typeof XMLHttpRequest !== 'undefined';
 
-    const timeoutId = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, timeoutMs);
-
-    const externalSignal = options.signal;
-    const onExternalAbort = () => controller.abort();
-    if (externalSignal) {
-      if (externalSignal.aborted) {
-        clearTimeout(timeoutId);
-        controller.abort();
-      } else {
-        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-      }
-    }
-
-    let response: Response;
-    try {
-      response = await fetch(url, {
+    let response: HttpTransportResponse;
+    if (useNativeXhrMultipart) {
+      response = await sendMultipartViaXhr({
+        url,
         method,
         headers,
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-        signal: controller.signal,
+        body: options.body as FormData,
+        timeoutMs,
+        signal: options.signal,
       });
-    } catch (error) {
+    } else {
+      const controller = new AbortController();
+      let timedOut = false;
+
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+
+      const externalSignal = options.signal;
+      const onExternalAbort = () => controller.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          clearTimeout(timeoutId);
+          controller.abort();
+        } else {
+          externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+      }
+
+      try {
+        const serializedBody =
+          options.body === undefined
+            ? undefined
+            : isFormDataBody
+            ? (options.body as FormData)
+            : JSON.stringify(options.body);
+
+        response = await fetch(url, {
+          method,
+          headers,
+          body: serializedBody,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        clearTimeout(timeoutId);
+        if (externalSignal) {
+          externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+        throw buildNetworkApiError(error, timedOut);
+      }
+
       clearTimeout(timeoutId);
       if (externalSignal) {
         externalSignal.removeEventListener('abort', onExternalAbort);
       }
-      throw buildNetworkApiError(error, timedOut);
-    }
-
-    clearTimeout(timeoutId);
-    if (externalSignal) {
-      externalSignal.removeEventListener('abort', onExternalAbort);
     }
 
     // Attempt single-flight refresh once on 401 when request carried or expected auth.

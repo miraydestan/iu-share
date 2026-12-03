@@ -35,3 +35,7 @@ coverage/
 *.cache
 .DS_Store
 Thumbs.db
+
+# Local persistent media storage
+IUShare.API/storage/
+storage/

@@ -264,9 +264,12 @@ public static class ListingValidator
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(request.StorageKey) && request.StorageKey.Trim().Length > 500)
+        if (!string.IsNullOrWhiteSpace(request.StorageKey))
         {
-            AddError(errors, "storageKey", "StorageKey must not exceed 500 characters.");
+            AddError(
+                errors,
+                "storageKey",
+                "Client-supplied storage keys are not allowed. Use the multipart upload endpoint to store local media.");
         }
 
         if (!string.IsNullOrWhiteSpace(request.ContentType))

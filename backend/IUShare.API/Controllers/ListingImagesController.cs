@@ -1,7 +1,9 @@
 using IUShare.API.DTOs.Listings;
+using IUShare.API.Extensions;
 using IUShare.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace IUShare.API.Controllers;
 
@@ -25,7 +27,8 @@ public sealed class ListingImagesController(IListingImageService listingImageSer
     }
 
     /// <summary>
-    /// Adds image metadata for a listing (metadata-only; cloud storage upload integration is planned later).
+    /// Adds external HTTPS image URL metadata for a listing. Client-supplied StorageKey values are rejected;
+    /// use POST /api/listings/{listingId}/images/upload for local media storage.
     /// </summary>
     [HttpPost]
     [Authorize]
@@ -40,6 +43,36 @@ public sealed class ListingImagesController(IListingImageService listingImageSer
         CancellationToken cancellationToken)
     {
         var created = await listingImageService.AddImageAsync(listingId, request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    /// <summary>
+    /// Uploads a validated image file (JPG, PNG, WebP) for a listing owned by the authenticated user.
+    /// </summary>
+    [HttpPost("upload")]
+    [Authorize]
+    [EnableRateLimiting(ServiceCollectionExtensions.MediaUploadRateLimitPolicy)]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(ListingImageDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<ListingImageDto>> UploadImage(
+        Guid listingId,
+        IFormFile file,
+        [FromForm] bool isPrimary = false,
+        [FromForm] int? displayOrder = null,
+        CancellationToken cancellationToken = default)
+    {
+        var created = await listingImageService.UploadImageAsync(
+            listingId,
+            file,
+            isPrimary,
+            displayOrder,
+            cancellationToken);
         return StatusCode(StatusCodes.Status201Created, created);
     }
 

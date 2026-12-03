@@ -17,11 +17,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { buildAuthorizedImageSource } from '@/config/api';
 import { useAuth } from '@/context/auth-context';
+import { apiClient } from '@/services/api-client';
 import { getErrorMessage } from '@/services/api-error';
 import {
   COMMON_CAMPUSES,
-  isValidHttpUrl,
   LISTING_CATEGORIES,
   LISTING_CONDITION_LABELS,
   parseDurationDaysFromText,
@@ -29,6 +30,7 @@ import {
 } from '@/services/listing-mapper';
 import { listingService } from '@/services/listing-service';
 import { listingsRefreshBus } from '@/services/listings-refresh-bus';
+import { tokenStorage } from '@/services/token-storage';
 import type {
   BackendListingCategory,
   BackendListingCondition,
@@ -38,6 +40,9 @@ import type {
   ListingImageDto,
   UpdateListingRequest,
 } from '@/types/api';
+import { pickImagesFromGallery } from '@/utils/media-picker';
+
+const MAX_EDIT_IMAGES = 8;
 
 export default function EditListingScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
@@ -61,8 +66,9 @@ export default function EditListingScreen() {
   const [description, setDescription] = useState('');
 
   const [images, setImages] = useState<ListingImageDto[]>([]);
-  const [newImageUrl, setNewImageUrl] = useState('');
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [isMutatingImage, setIsMutatingImage] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -98,6 +104,16 @@ export default function EditListingScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    void tokenStorage.getAccessToken().then((token) => {
+      if (!cancelled) {
+        setAuthToken(token);
+      }
+    });
+    const unsubTokensRefreshed = apiClient.onTokensRefreshed((tokens) => {
+      if (!cancelled) {
+        setAuthToken(tokens.accessToken);
+      }
+    });
     void Promise.resolve().then(() => {
       if (!cancelled) {
         void loadExisting();
@@ -105,6 +121,7 @@ export default function EditListingScreen() {
     });
     return () => {
       cancelled = true;
+      unsubTokensRefreshed();
     };
   }, [loadExisting]);
 
@@ -116,31 +133,72 @@ export default function EditListingScreen() {
     }
   };
 
-  const handleAddImage = async () => {
+  const handleUploadFromGallery = async () => {
     if (!listing || isMutatingImage) return;
-    const trimmed = newImageUrl.trim();
-    if (!trimmed) return;
+    const remaining = MAX_EDIT_IMAGES - images.length;
+    if (remaining <= 0) {
+      Alert.alert('Limit', `Bir ilana en fazla ${MAX_EDIT_IMAGES} fotoğraf ekleyebilirsiniz.`);
+      return;
+    }
 
-    if (!isValidHttpUrl(trimmed)) {
+    const picked = await pickImagesFromGallery({
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+    });
+
+    if (picked.permissionDenied) {
       Alert.alert(
-        'Geçersiz Görsel URL',
-        'Lütfen geçerli bir http:// veya https:// görsel bağlantısı girin.'
+        'Galeri İzni Gerekli',
+        'Fotoğraf yüklemek için cihaz ayarlarından galeri izni vermeniz gerekiyor.'
       );
       return;
     }
 
+    if (picked.rejectedReason) {
+      Alert.alert('Görsel Uyarısı', picked.rejectedReason);
+    }
+
+    if (picked.images.length === 0) return;
+
+    setIsMutatingImage(true);
+    let failedCount = 0;
+    try {
+      for (let i = 0; i < picked.images.length; i++) {
+        setUploadStatusText(`Yükleniyor (${i + 1}/${picked.images.length})...`);
+        try {
+          const uploaded = await listingService.uploadImage(listing.id, picked.images[i], {
+            isPrimary: images.length === 0 && i === 0,
+            displayOrder: images.length + i,
+          });
+          setImages((prev) => [...prev, uploaded]);
+        } catch {
+          failedCount += 1;
+        }
+      }
+      listingsRefreshBus.notifyChanged();
+      if (failedCount > 0) {
+        Alert.alert('Kısmi Yükleme', `${failedCount} fotoğraf yüklenemedi. Lütfen tekrar deneyin.`);
+      }
+    } finally {
+      setUploadStatusText(null);
+      setIsMutatingImage(false);
+    }
+  };
+
+  const handleSetPrimaryImage = async (imageId: string) => {
+    if (!listing || isMutatingImage) return;
     setIsMutatingImage(true);
     try {
-      const added = await listingService.addImage(listing.id, {
-        imageUrl: trimmed,
-        displayOrder: images.length,
-        isPrimary: images.length === 0,
-      });
-      setImages((prev) => [...prev, added]);
-      setNewImageUrl('');
+      await listingService.setPrimaryImage(listing.id, imageId);
+      setImages((prev) =>
+        prev.map((img) => ({
+          ...img,
+          isPrimary: img.id === imageId,
+        }))
+      );
       listingsRefreshBus.notifyChanged();
     } catch (err) {
-      Alert.alert('Görsel Eklenemedi', getErrorMessage(err));
+      Alert.alert('Kapak Görseli Güncellenemedi', getErrorMessage(err));
     } finally {
       setIsMutatingImage(false);
     }
@@ -151,7 +209,8 @@ export default function EditListingScreen() {
     setIsMutatingImage(true);
     try {
       await listingService.removeImage(listing.id, imageId);
-      setImages((prev) => prev.filter((img) => img.id !== imageId));
+      const refreshed = await listingService.getImages(listing.id);
+      setImages(refreshed);
       listingsRefreshBus.notifyChanged();
     } catch (err) {
       Alert.alert('Görsel Silinemedi', getErrorMessage(err));
@@ -552,51 +611,73 @@ export default function EditListingScreen() {
             editable={!isSubmitting}
           />
 
-          {/* Görsel Metadata Yönetimi */}
-          <Text style={styles.label}>Görsel URL&apos;leri (HTTP/HTTPS)</Text>
-          <View style={styles.urlAddRow}>
-            <TextInput
-              style={[styles.input, styles.urlInput]}
-              placeholder="https://example.com/foto.jpg"
-              placeholderTextColor="#94A3B8"
-              value={newImageUrl}
-              onChangeText={setNewImageUrl}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!isMutatingImage}
-            />
-            <TouchableOpacity
-              style={styles.urlAddBtn}
-              onPress={() => void handleAddImage()}
-              disabled={isMutatingImage}>
-              {isMutatingImage ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.urlAddBtnText}>Ekle</Text>
-              )}
-            </TouchableOpacity>
-          </View>
+          {/* Görsel Yönetimi */}
+          <Text style={styles.label}>
+            İlan Fotoğrafları ({images.length}/{MAX_EDIT_IMAGES})
+          </Text>
+
+          <TouchableOpacity
+            style={styles.galleryUploadBtn}
+            onPress={() => void handleUploadFromGallery()}
+            disabled={isMutatingImage || images.length >= MAX_EDIT_IMAGES}>
+            {isMutatingImage && uploadStatusText ? (
+              <>
+                <ActivityIndicator color="#0A2540" size="small" />
+                <Text style={styles.galleryUploadBtnText}>{uploadStatusText}</Text>
+              </>
+            ) : (
+              <>
+                <AppIcon name="photo" size={18} color="#0A2540" />
+                <Text style={styles.galleryUploadBtnText}>Galeriden Fotoğraf Yükle</Text>
+              </>
+            )}
+          </TouchableOpacity>
 
           {images.length > 0 && (
             <View style={styles.imageList}>
-              {images.map((img) => (
-                <View key={img.id} style={styles.imageRow}>
-                  <Image source={{ uri: img.imageUrl }} style={styles.thumb} contentFit="cover" />
-                  <View style={styles.imageInfo}>
-                    <Text style={styles.imageTag}>
-                      {img.isPrimary ? 'Kapak Görseli' : `Sıra #${img.displayOrder + 1}`}
-                    </Text>
-                    <Text style={styles.imageUrlText} numberOfLines={1}>
-                      {img.imageUrl}
-                    </Text>
+              {images.map((img) => {
+                const imageSource = buildAuthorizedImageSource(img.imageUrl, authToken);
+                return (
+                  <View key={img.id} style={styles.imageRow}>
+                    {imageSource ? (
+                      <Image source={imageSource} style={styles.thumb} contentFit="cover" />
+                    ) : (
+                      <View style={styles.thumb} />
+                    )}
+                    <View style={styles.imageInfo}>
+                      <Text style={styles.imageTag}>
+                        {img.isPrimary ? 'Kapak Görseli' : `Sıra #${img.displayOrder + 1}`}
+                      </Text>
+                      <Text style={styles.imageUrlText} numberOfLines={1}>
+                        {img.contentType || 'Görsel'}
+                        {img.fileSizeBytes
+                          ? ` • ${Math.max(1, Math.round(img.fileSizeBytes / 1024))} KB`
+                          : ''}
+                      </Text>
+                    </View>
+                    {!img.isPrimary && (
+                      <TouchableOpacity
+                        style={styles.starBtn}
+                        onPress={() => void handleSetPrimaryImage(img.id)}
+                        disabled={isMutatingImage}
+                        accessibilityLabel="Kapak görseli yap">
+                        <AppIcon name="star" size={17} color="#64748B" />
+                      </TouchableOpacity>
+                    )}
+                    {img.isPrimary && (
+                      <View style={styles.starBtn}>
+                        <AppIcon name="star.fill" size={17} color="#F59E0B" />
+                      </View>
+                    )}
+                    <TouchableOpacity
+                      onPress={() => void handleRemoveImage(img.id)}
+                      disabled={isMutatingImage}
+                      accessibilityLabel="Görseli sil">
+                      <AppIcon name="trash" size={16} color="#DC2626" />
+                    </TouchableOpacity>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => void handleRemoveImage(img.id)}
-                    disabled={isMutatingImage}>
-                    <AppIcon name="trash" size={16} color="#DC2626" />
-                  </TouchableOpacity>
-                </View>
-              ))}
+                );
+              })}
             </View>
           )}
 
@@ -893,6 +974,28 @@ const styles = StyleSheet.create({
   imageUrlText: {
     fontSize: 11.5,
     color: '#64748B',
+  },
+  galleryUploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#0A2540',
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  galleryUploadBtnText: {
+    color: '#0A2540',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  starBtn: {
+    padding: 4,
+    marginRight: 4,
   },
   submitBtn: {
     marginTop: 22,

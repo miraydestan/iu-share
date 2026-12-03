@@ -614,6 +614,10 @@ namespace IUShare.API.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ClientMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_message_id");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -631,6 +635,16 @@ namespace IUShare.API.Migrations
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at_utc");
+
+                    b.Property<DateTime?>("DeliveredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at_utc");
+
+                    b.Property<bool>("HasAttachments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("has_attachments");
 
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
@@ -669,14 +683,84 @@ namespace IUShare.API.Migrations
                     b.HasIndex("ConversationId", "CreatedAtUtc")
                         .HasDatabaseName("ix_messages_conversation_id_created_at");
 
+                    b.HasIndex("ConversationId", "SenderId", "ClientMessageId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_messages_conversation_sender_client_id")
+                        .HasFilter("client_message_id IS NOT NULL");
+
                     b.HasIndex(new[] { "ConversationId", "SenderId" }, "ix_messages_unread")
                         .HasFilter("is_read = false AND is_deleted = false");
 
                     b.ToTable("messages", null, t =>
                         {
-                            t.HasCheckConstraint("ck_messages_content_not_blank", "length(btrim(content)) > 0");
+                            t.HasCheckConstraint("ck_messages_content_not_blank", "length(btrim(content)) > 0 OR has_attachments = true");
 
                             t.HasCheckConstraint("ck_messages_no_self_reply", "reply_to_message_id IS NULL OR reply_to_message_id <> id");
+                        });
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.MessageAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size_bytes");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("original_file_name");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<Guid>("UploaderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploader_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_attachments");
+
+                    b.HasIndex("ConversationId")
+                        .HasDatabaseName("ix_message_attachments_conversation_id");
+
+                    b.HasIndex("MessageId")
+                        .HasDatabaseName("ix_message_attachments_message_id");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_message_attachments_storage_key");
+
+                    b.HasIndex("UploaderId");
+
+                    b.ToTable("message_attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_attachments_file_size_positive", "file_size_bytes > 0");
                         });
                 });
 
@@ -1237,6 +1321,36 @@ namespace IUShare.API.Migrations
                     b.Navigation("Sender");
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.MessageAttachment", b =>
+                {
+                    b.HasOne("IUShare.API.Models.Conversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_attachments_conversations_conversation_id");
+
+                    b.HasOne("IUShare.API.Models.Message", "Message")
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_attachments_messages_message_id");
+
+                    b.HasOne("IUShare.API.Models.User", "Uploader")
+                        .WithMany()
+                        .HasForeignKey("UploaderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_attachments_users_uploader_id");
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("Message");
+
+                    b.Navigation("Uploader");
+                });
+
             modelBuilder.Entity("IUShare.API.Models.Notification", b =>
                 {
                     b.HasOne("IUShare.API.Models.User", "ActorUser")
@@ -1314,6 +1428,8 @@ namespace IUShare.API.Migrations
 
             modelBuilder.Entity("IUShare.API.Models.Message", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Replies");
                 });
 

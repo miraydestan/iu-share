@@ -287,7 +287,6 @@ export interface ListingViewCountResponse {
 
 export interface AddListingImageRequest {
   imageUrl: string;
-  storageKey?: string | null;
   contentType?: string | null;
   fileSizeBytes?: number | null;
   displayOrder: number;
@@ -312,4 +311,135 @@ export interface FavoriteItemDto {
 export interface FavoriteStatusDto {
   listingId: string;
   isFavorite: boolean;
+}
+
+// =============================================================================
+// Messaging & Media DTOs (MessagingDtos.cs)
+// =============================================================================
+
+export type MessageDeliveryStatus = 'Sent' | 'Delivered' | 'Read';
+
+export interface ConversationParticipantDto {
+  id: string;
+  fullName: string;
+  faculty: string | null;
+  avatarUrl: string | null;
+}
+
+export interface ConversationListingDto {
+  id: string;
+  title: string;
+  type: BackendListingType;
+  status: BackendListingStatus;
+  price: number | null;
+  currency: string;
+  isFree: boolean;
+  durationText: string | null;
+  primaryImageUrl: string | null;
+  isDeleted: boolean;
+}
+
+export interface ConversationDto {
+  id: string;
+  listingId: string;
+  listing: ConversationListingDto;
+  listingOwner: ConversationParticipantDto;
+  participantUser: ConversationParticipantDto;
+  otherParticipant: ConversationParticipantDto;
+  lastMessagePreview: string | null;
+  lastMessageAtUtc: string | null;
+  unreadCount: number;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface ReplyMessagePreviewDto {
+  id: string;
+  senderId: string;
+  senderName: string;
+  content: string | null;
+  isDeleted: boolean;
+}
+
+export interface MessageAttachmentDto {
+  id: string;
+  url: string;
+  fileName: string;
+  contentType: string;
+  fileSizeBytes: number;
+  createdAtUtc: string;
+}
+
+export interface MessageDto {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  isRead: boolean;
+  readAtUtc: string | null;
+  replyToMessageId: string | null;
+  replyTo: ReplyMessagePreviewDto | null;
+  createdAtUtc: string;
+  status: MessageDeliveryStatus;
+  deliveredAtUtc: string | null;
+  clientMessageId: string | null;
+  attachments: MessageAttachmentDto[];
+}
+
+export interface CreateConversationRequest {
+  listingId: string;
+}
+
+export interface SendMessageRequest {
+  content: string;
+  replyToMessageId?: string | null;
+  clientMessageId?: string | null;
+}
+
+export interface MessageHistoryQuery extends PaginationQuery {
+  latestFirst?: boolean;
+}
+
+export interface MarkReadResultDto {
+  markedCount: number;
+  readAtUtc: string | null;
+}
+
+export interface MarkDeliveredResultDto {
+  updated: boolean;
+  deliveredAtUtc: string | null;
+}
+
+export interface UnreadCountDto {
+  unreadCount: number;
+}
+
+export interface MessagesReadEventDto {
+  conversationId: string;
+  readByUserId: string;
+  readAtUtc: string;
+  markedCount: number;
+}
+
+export interface MessageDeliveredEventDto {
+  conversationId: string;
+  messageId: string;
+  deliveredToUserId: string;
+  deliveredAtUtc: string;
+}
+
+export interface MessageDeletedEventDto {
+  conversationId: string;
+  messageId: string;
+  deletedByUserId: string;
+  lastMessageAtUtc: string | null;
+  lastMessagePreview: string | null;
+}
+
+export interface ConversationUpdatedEventDto {
+  conversationId: string;
+  lastMessageAtUtc: string | null;
+  lastMessagePreview: string | null;
+  triggeredByUserId: string;
 }

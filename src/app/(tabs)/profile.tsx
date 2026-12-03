@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { resolveMediaUrl } from '@/config/api';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
 import { getErrorMessage } from '@/services/api-error';
@@ -366,9 +367,9 @@ export default function ProfileScreen() {
                     activeOpacity={0.75}
                     onPress={() => openListingItem(item)}>
                     <View style={styles.myListingThumb}>
-                      {item.primaryImageUrl ? (
+                      {resolveMediaUrl(item.primaryImageUrl) ? (
                         <Image
-                          source={{ uri: item.primaryImageUrl }}
+                          source={{ uri: resolveMediaUrl(item.primaryImageUrl)! }}
                           style={styles.myListingThumbImage}
                           contentFit="cover"
                         />

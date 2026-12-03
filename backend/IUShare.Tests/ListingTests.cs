@@ -191,13 +191,13 @@ public sealed class ListingTests(PostgresTestFixture fixture)
         var listing = (await createResp.Content.ReadFromJsonAsync<ListingDetailDto>(PostgresTestFixture.JsonOptions))!;
 
         var img1Resp = await client.PostAsJsonAsync($"/api/listings/{listing.Id}/images", new AddListingImageRequest(
-            "https://cdn.example.com/cam-1.jpg", "listings/cam-1.jpg", "image/jpeg", 102400, 0, false));
+            "https://cdn.example.com/cam-1.jpg", null, "image/jpeg", 102400, 0, false));
         Assert.Equal(HttpStatusCode.Created, img1Resp.StatusCode);
         var img1 = (await img1Resp.Content.ReadFromJsonAsync<ListingImageDto>(PostgresTestFixture.JsonOptions))!;
         Assert.True(img1.IsPrimary); // First image becomes primary automatically
 
         var img2Resp = await client.PostAsJsonAsync($"/api/listings/{listing.Id}/images", new AddListingImageRequest(
-            "https://cdn.example.com/cam-2.jpg", "listings/cam-2.jpg", "image/webp", 98000, 1, true));
+            "https://cdn.example.com/cam-2.jpg", null, "image/webp", 98000, 1, true));
         Assert.Equal(HttpStatusCode.Created, img2Resp.StatusCode);
         var img2 = (await img2Resp.Content.ReadFromJsonAsync<ListingImageDto>(PostgresTestFixture.JsonOptions))!;
         Assert.True(img2.IsPrimary);
@@ -229,31 +229,47 @@ public sealed class ListingTests(PostgresTestFixture fixture)
             ListingCondition.New, 900m, "TRY", false, null, null, null, "Beyazıt")))
             .Content.ReadFromJsonAsync<ListingDetailDto>(PostgresTestFixture.JsonOptions))!;
 
-        const string secretStorageKey = "private-bucket/listings/internal-key-98765.jpg";
+        byte[] minimalPng =
+        [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+            0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41,
+            0x54, 0x08, 0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
+            0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D,
+            0xB0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
+            0x44, 0xAE, 0x42, 0x60, 0x82
+        ];
 
-        var addResp = await ownerClient.PostAsJsonAsync($"/api/listings/{listing.Id}/images", new AddListingImageRequest(
-            "https://cdn.example.com/headphones.jpg", secretStorageKey, "image/jpeg", 54321, 0, true));
-        Assert.Equal(HttpStatusCode.Created, addResp.StatusCode);
+        using var form = new MultipartFormDataContent();
+        var content = new ByteArrayContent(minimalPng);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        form.Add(content, "file", "headphones.png");
 
-        var addRaw = await addResp.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("storageKey", addRaw, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(secretStorageKey, addRaw, StringComparison.OrdinalIgnoreCase);
+        var uploadResp = await ownerClient.PostAsync($"/api/listings/{listing.Id}/images/upload", form);
+        Assert.Equal(HttpStatusCode.Created, uploadResp.StatusCode);
 
-        var imagesRaw = await publicClient.GetStringAsync($"/api/listings/{listing.Id}/images");
-        Assert.DoesNotContain("storageKey", imagesRaw, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(secretStorageKey, imagesRaw, StringComparison.OrdinalIgnoreCase);
-
-        var detailRaw = await publicClient.GetStringAsync($"/api/listings/{listing.Id}");
-        Assert.DoesNotContain("storageKey", detailRaw, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(secretStorageKey, detailRaw, StringComparison.OrdinalIgnoreCase);
-
-        // Verify StorageKey IS still persisted internally in PostgreSQL
+        // Verify server-generated StorageKey IS persisted internally in PostgreSQL under listings/{listingId}/
         var persistedKey = await fixture.ExecuteDbAsync(db =>
             db.ListingImages
                 .Where(li => li.ListingId == listing.Id)
                 .Select(li => li.StorageKey)
                 .SingleAsync());
-        Assert.Equal(secretStorageKey, persistedKey);
+        Assert.False(string.IsNullOrWhiteSpace(persistedKey));
+        Assert.StartsWith($"listings/{listing.Id:N}/", persistedKey!, StringComparison.Ordinal);
+
+        var uploadRaw = await uploadResp.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("storageKey", uploadRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(persistedKey!, uploadRaw, StringComparison.OrdinalIgnoreCase);
+
+        var imagesRaw = await publicClient.GetStringAsync($"/api/listings/{listing.Id}/images");
+        Assert.DoesNotContain("storageKey", imagesRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(persistedKey!, imagesRaw, StringComparison.OrdinalIgnoreCase);
+
+        var detailRaw = await publicClient.GetStringAsync($"/api/listings/{listing.Id}");
+        Assert.DoesNotContain("storageKey", detailRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(persistedKey!, detailRaw, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

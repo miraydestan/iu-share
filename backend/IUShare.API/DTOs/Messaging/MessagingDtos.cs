@@ -1,3 +1,4 @@
+using IUShare.API.DTOs.Common;
 using IUShare.API.Models.Enums;
 
 namespace IUShare.API.DTOs.Messaging;
@@ -44,6 +45,14 @@ public sealed record ReplyMessagePreviewDto(
     string? Content,
     bool IsDeleted);
 
+public sealed record MessageAttachmentDto(
+    Guid Id,
+    string Url,
+    string FileName,
+    string ContentType,
+    long FileSizeBytes,
+    DateTime CreatedAtUtc);
+
 public sealed record MessageDto(
     Guid Id,
     Guid ConversationId,
@@ -54,14 +63,56 @@ public sealed record MessageDto(
     DateTime? ReadAtUtc,
     Guid? ReplyToMessageId,
     ReplyMessagePreviewDto? ReplyTo,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string Status = "Sent",
+    DateTime? DeliveredAtUtc = null,
+    Guid? ClientMessageId = null,
+    IReadOnlyList<MessageAttachmentDto>? Attachments = null);
 
 public sealed record CreateConversationRequest(Guid ListingId);
 
 public sealed record SendMessageRequest(
     string Content,
-    Guid? ReplyToMessageId);
+    Guid? ReplyToMessageId = null,
+    Guid? ClientMessageId = null);
 
-public sealed record MarkReadResultDto(int MarkedCount);
+public sealed record MessageHistoryQuery : PaginationQuery
+{
+    /// <summary>
+    /// When true, page 1 contains the most recent messages (returned in chronological order),
+    /// and subsequent pages load older messages for infinite scroll-up pagination.
+    /// Defaults to false for backwards compatibility.
+    /// </summary>
+    public bool LatestFirst { get; init; }
+}
+
+public sealed record MarkReadResultDto(int MarkedCount, DateTime? ReadAtUtc = null);
+
+public sealed record MarkDeliveredResultDto(bool Updated, DateTime? DeliveredAtUtc = null);
 
 public sealed record UnreadCountDto(int UnreadCount);
+
+public sealed record MessagesReadEventDto(
+    Guid ConversationId,
+    Guid ReadByUserId,
+    DateTime ReadAtUtc,
+    int MarkedCount);
+
+public sealed record MessageDeliveredEventDto(
+    Guid ConversationId,
+    Guid MessageId,
+    Guid DeliveredToUserId,
+    DateTime DeliveredAtUtc);
+
+public sealed record MessageDeletedEventDto(
+    Guid ConversationId,
+    Guid MessageId,
+    Guid DeletedByUserId,
+    DateTime? LastMessageAtUtc,
+    string? LastMessagePreview);
+
+public sealed record ConversationUpdatedEventDto(
+    Guid ConversationId,
+    DateTime? LastMessageAtUtc,
+    string? LastMessagePreview,
+    Guid TriggeredByUserId);

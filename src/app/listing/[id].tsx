@@ -16,8 +16,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { buildAuthorizedImageSource, resolveMediaUrl } from '@/config/api';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
+import { useMessaging } from '@/context/messaging-context';
+import { apiClient } from '@/services/api-client';
 import { ApiError, getErrorMessage } from '@/services/api-error';
 import {
   formatListingPrice,
@@ -31,6 +34,7 @@ import {
 } from '@/services/listing-mapper';
 import { listingService } from '@/services/listing-service';
 import { listingsRefreshBus } from '@/services/listings-refresh-bus';
+import { tokenStorage } from '@/services/token-storage';
 import type { ListingDetailDto } from '@/types/api';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -42,12 +46,15 @@ export default function ListingDetailScreen() {
 
   const { user } = useAuth();
   const { isFavorite, isToggling, toggleFavorite } = useFavorites();
+  const { openConversationForListing } = useMessaging();
 
   const [listing, setListing] = useState<ListingDetailDto | null>(null);
   const [viewCount, setViewCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isStartingChat, setIsStartingChat] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
   const trackedViewIdRef = useRef<string | null>(null);
   const isDeletedRef = useRef(false);
@@ -90,6 +97,17 @@ export default function ListingDetailScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    void tokenStorage.getAccessToken().then((token) => {
+      if (!cancelled) {
+        setAuthToken(token);
+      }
+    });
+    const unsubTokensRefreshed = apiClient.onTokensRefreshed((tokens) => {
+      if (!cancelled) {
+        setAuthToken(tokens.accessToken);
+        setFailedImageIds(new Set());
+      }
+    });
     void Promise.resolve().then(() => {
       if (!cancelled) {
         void loadListing();
@@ -100,6 +118,7 @@ export default function ListingDetailScreen() {
     });
     return () => {
       cancelled = true;
+      unsubTokensRefreshed();
       unsub();
     };
   }, [loadListing]);
@@ -227,21 +246,25 @@ export default function ListingDetailScreen() {
               pagingEnabled
               showsHorizontalScrollIndicator={false}
               style={styles.galleryScroll}>
-              {validImages.map((img) => (
-                <Image
-                  key={img.id}
-                  source={{ uri: img.imageUrl }}
-                  style={styles.heroImage}
-                  contentFit="cover"
-                  onError={() =>
-                    setFailedImageIds((prev) => {
-                      const next = new Set(prev);
-                      next.add(img.id);
-                      return next;
-                    })
-                  }
-                />
-              ))}
+              {validImages.map((img) => {
+                const imageSource = buildAuthorizedImageSource(img.imageUrl, authToken);
+                if (!imageSource) return null;
+                return (
+                  <Image
+                    key={img.id}
+                    source={imageSource}
+                    style={styles.heroImage}
+                    contentFit="cover"
+                    onError={() =>
+                      setFailedImageIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(img.id);
+                        return next;
+                      })
+                    }
+                  />
+                );
+              })}
             </ScrollView>
           ) : (
             <View style={styles.heroPlaceholder}>
@@ -345,9 +368,9 @@ export default function ListingDetailScreen() {
             <Text style={styles.sectionTitle}>İlan Sahibi</Text>
             <View style={styles.ownerCard}>
               <View style={styles.ownerAvatar}>
-                {listing.owner.avatarUrl ? (
+                {resolveMediaUrl(listing.owner.avatarUrl) ? (
                   <Image
-                    source={{ uri: listing.owner.avatarUrl }}
+                    source={{ uri: resolveMediaUrl(listing.owner.avatarUrl)! }}
                     style={styles.ownerAvatarImg}
                     contentFit="cover"
                   />
@@ -413,14 +436,30 @@ export default function ListingDetailScreen() {
           <TouchableOpacity
             style={styles.contactBtn}
             activeOpacity={0.85}
-            onPress={() =>
-              Alert.alert(
-                'Mesajlaşma (Phase 5)',
-                'Gerçek zamanlı mesajlaşma ve ödünç talep akışı Phase 5 aşamasında aktif olacaktır.'
-              )
-            }>
-            <AppIcon name="chat" size={17} color="#FFFFFF" />
-            <Text style={styles.contactBtnText}>Satıcıyla İletişime Geç (Yakında)</Text>
+            disabled={isStartingChat}
+            onPress={async () => {
+              if (isStartingChat) return;
+              setIsStartingChat(true);
+              try {
+                const conversation = await openConversationForListing(listing.id);
+                router.push({
+                  pathname: '/chat/[id]',
+                  params: { id: conversation.id },
+                });
+              } catch (err) {
+                Alert.alert('Sohbet Başlatılamadı', getErrorMessage(err));
+              } finally {
+                setIsStartingChat(false);
+              }
+            }}>
+            {isStartingChat ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <>
+                <AppIcon name="chat" size={17} color="#FFFFFF" />
+                <Text style={styles.contactBtnText}>Satıcıyla İletişime Geç</Text>
+              </>
+            )}
           </TouchableOpacity>
         )}
       </View>

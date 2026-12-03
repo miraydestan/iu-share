@@ -20,11 +20,40 @@ services:
       retries: 5
       start_period: 10s
 
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: IUShare.API/Dockerfile
+    container_name: iushare-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://0.0.0.0:5177
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:?POSTGRES_DB must be set in .env};Username=${POSTGRES_USER:?POSTGRES_USER must be set in .env};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      Jwt__Issuer: ${Jwt__Issuer:-IUShare.API}
+      Jwt__Audience: ${Jwt__Audience:-IUShare.Mobile}
+      Jwt__SigningKey: ${Jwt__SigningKey:-}
+      AuthSecurity__OtpPepper: ${AuthSecurity__OtpPepper:-}
+      Email__Provider: ${Email__Provider:-Console}
+      Storage__Provider: ${Storage__Provider:-Local}
+      Storage__LocalRootPath: /app/storage
+    ports:
+      - "5177:5177"
+    volumes:
+      - iushare_media_storage:/app/storage
+    networks:
+      - iushare_network
+
 volumes:
   iushare_postgres_data:
     name: iushare_postgres_data
+  iushare_media_storage:
+    name: iushare_media_storage
 
 networks:
   iushare_network:
-    name: iushare_network
     driver: bridge

@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { resolveMediaUrl } from '@/config/api';
 import { useFavorites } from '@/context/favorites-context';
 import {
   formatListingPrice,
@@ -178,8 +179,9 @@ export default function FavoritesScreen() {
                 const categoryIcon = getCategoryIcon(listing.category);
                 const typeLabel = LISTING_TYPE_SHORT_LABELS[listing.type];
                 const priceDisplay = formatListingPrice(listing);
+                const resolvedImageUrl = resolveMediaUrl(listing.primaryImageUrl);
                 const hasImage =
-                  Boolean(listing.primaryImageUrl) && !brokenImageIds[item.listingId];
+                  Boolean(resolvedImageUrl) && !brokenImageIds[item.listingId];
 
                 return (
                   <View key={item.id} style={styles.cardWrapper}>
@@ -223,9 +225,9 @@ export default function FavoritesScreen() {
                         </TouchableOpacity>
 
                         {/* Görsel veya Kategori İkonu */}
-                        {hasImage && listing.primaryImageUrl ? (
+                        {hasImage && resolvedImageUrl ? (
                           <Image
-                            source={{ uri: listing.primaryImageUrl }}
+                            source={{ uri: resolvedImageUrl }}
                             style={styles.cardImage}
                             contentFit="cover"
                             accessibilityLabel={listing.title}
