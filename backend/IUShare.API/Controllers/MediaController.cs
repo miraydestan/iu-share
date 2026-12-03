@@ -120,4 +120,49 @@ public sealed class MediaController(
 
         return File(stream, record.ContentType);
     }
+
+    /// <summary>
+    /// Serves a validated user profile avatar image strictly scoped to the user's active avatar record.
+    /// </summary>
+    [HttpGet("avatars/{userId:guid}/{fileName}")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetUserAvatar(
+        Guid userId,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        var storageKey = $"{MediaStoragePaths.AvatarsRootSegment}/{userId:N}/{fileName}";
+        if (!MediaStoragePaths.IsValidAvatarStorageKey(userId, storageKey))
+        {
+            throw new NotFoundException("Profile avatar not found.");
+        }
+
+        var expectedUrl = MediaStoragePaths.BuildAvatarPublicUrl(userId, fileName);
+        var isCurrentActiveAvatar = await dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Id == userId && u.IsActive && u.AvatarUrl == expectedUrl, cancellationToken);
+
+        if (!isCurrentActiveAvatar)
+        {
+            throw new NotFoundException("Profile avatar not found.");
+        }
+
+        var stream = await fileStorage.OpenReadAsync(storageKey, cancellationToken)
+            ?? throw new NotFoundException("Profile avatar file not found.");
+
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        var contentType = extension switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "image/jpeg"
+        };
+
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "public, max-age=86400";
+
+        return File(stream, contentType);
+    }
 }

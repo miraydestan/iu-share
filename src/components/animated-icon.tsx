@@ -1,12 +1,15 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { useState } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { BrandWordmark } from '@/components/ui/brand-wordmark';
+import { BrandColors, BrandCopy, BrandFonts } from '@/constants/theme';
+
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
-const DURATION = 600;
+const DURATION = 650;
 
 export function AnimatedSplashOverlay() {
   const [animate, setAnimate] = useState(false);
@@ -19,21 +22,32 @@ export function AnimatedSplashOverlay() {
       transform: [{ scale: 1 }],
       opacity: 1,
     },
-    20: {
+    25: {
       opacity: 1,
     },
-    70: {
+    75: {
       opacity: 0,
-      easing: Easing.elastic(0.7),
+      easing: Easing.out(Easing.quad),
     },
     100: {
       opacity: 0,
-      transform: [{ scale: 1 }],
-      easing: Easing.elastic(0.7),
+      transform: [{ scale: 1.03 }],
+      easing: Easing.out(Easing.quad),
     },
   });
 
-  const image = <Image style={styles.image} source={require('@/assets/images/expo-logo.png')} />;
+  const content = (
+    <View style={styles.brandBlock}>
+      <Image
+        style={styles.splashLogo}
+        source={require('@/assets/images/splash-icon.png')}
+        contentFit="contain"
+      />
+      <BrandWordmark size={34} variant="lightBg" style={styles.wordmarkSpacing} />
+      <Text style={styles.sloganPrimary}>{BrandCopy.sloganLine1}</Text>
+      <Text style={styles.sloganAccent}>{BrandCopy.sloganLine2}</Text>
+    </View>
+  );
 
   return animate ? (
     <Animated.View
@@ -44,7 +58,7 @@ export function AnimatedSplashOverlay() {
         }
       })}
       style={styles.splashOverlay}>
-      {image}
+      {content}
     </Animated.View>
   ) : (
     <View
@@ -54,7 +68,7 @@ export function AnimatedSplashOverlay() {
         });
       }}
       style={styles.splashOverlay}>
-      {image}
+      {content}
     </View>
   );
 }
@@ -140,9 +154,32 @@ const styles = StyleSheet.create({
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#208AEF',
+    backgroundColor: BrandColors.background,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,
+  },
+  brandBlock: {
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  splashLogo: {
+    width: 112,
+    height: 112,
+    marginBottom: 8,
+  },
+  wordmarkSpacing: {
+    marginBottom: 8,
+  },
+  sloganPrimary: {
+    fontSize: 16,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+  },
+  sloganAccent: {
+    fontSize: 15,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.accent,
+    marginTop: 2,
   },
 });

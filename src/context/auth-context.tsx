@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 import { apiClient } from '@/services/api-client';
 import { ApiError } from '@/services/api-error';
 import { authService } from '@/services/auth-service';
+import { listingsRefreshBus } from '@/services/listings-refresh-bus';
 import { tokenStorage } from '@/services/token-storage';
 import { userService } from '@/services/user-service';
 import type {
@@ -21,6 +22,7 @@ import type {
   UpdateUserProfileRequest,
   UserProfileDto,
 } from '@/types/api';
+import type { PickedImageFile } from '@/utils/media-picker';
 
 interface AuthContextValue {
   user: UserProfileDto | null;
@@ -38,6 +40,8 @@ interface AuthContextValue {
   ) => Promise<AuthMessageResponseDto>;
   refreshProfile: () => Promise<UserProfileDto | null>;
   updateProfile: (payload: UpdateUserProfileRequest) => Promise<UserProfileDto>;
+  uploadAvatar: (image: PickedImageFile) => Promise<UserProfileDto>;
+  deleteAvatar: () => Promise<UserProfileDto>;
   logout: (allDevices?: boolean) => Promise<void>;
 }
 
@@ -45,10 +49,10 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 function getDeviceName(): string {
   return Platform.OS === 'ios'
-    ? 'IUShare iOS'
+    ? 'Vefalaş iOS'
     : Platform.OS === 'android'
-    ? 'IUShare Android'
-    : 'IUShare Web';
+    ? 'Vefalaş Android'
+    : 'Vefalaş Web';
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -175,6 +179,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const uploadAvatar = useCallback(async (image: PickedImageFile): Promise<UserProfileDto> => {
+    const updated = await userService.uploadAvatar(image);
+    setUser(updated);
+    listingsRefreshBus.notifyChanged();
+    return updated;
+  }, []);
+
+  const deleteAvatar = useCallback(async (): Promise<UserProfileDto> => {
+    const updated = await userService.deleteAvatar();
+    setUser(updated);
+    listingsRefreshBus.notifyChanged();
+    return updated;
+  }, []);
+
   const logout = useCallback(async (allDevices = false): Promise<void> => {
     try {
       const { accessToken, refreshToken } = await tokenStorage.getTokens();
@@ -204,6 +222,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetPassword,
       refreshProfile,
       updateProfile,
+      uploadAvatar,
+      deleteAvatar,
       logout,
     }),
     [
@@ -217,6 +237,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetPassword,
       refreshProfile,
       updateProfile,
+      uploadAvatar,
+      deleteAvatar,
       logout,
     ]
   );

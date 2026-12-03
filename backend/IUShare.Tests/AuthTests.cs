@@ -67,7 +67,7 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         Assert.NotNull(capturedEmail);
         var otpCode = fixture.EmailSender.ExtractLatestSixDigitCode(expectedEmail);
         Assert.DoesNotContain(otpCode, rawBody, StringComparison.Ordinal);
-        Assert.Contains("IUShare", capturedEmail!.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("Vefalaş", capturedEmail!.HtmlBody, StringComparison.Ordinal);
         Assert.Contains(otpCode, capturedEmail.HtmlBody, StringComparison.Ordinal);
 
         // Verify database state: unverified, Student role, hashed password, HMAC-hashed OTP (not plaintext or raw SHA-256)

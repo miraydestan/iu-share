@@ -20,25 +20,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { resolveMediaUrl } from '@/config/api';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
+import { useMessaging } from '@/context/messaging-context';
 import { getErrorMessage } from '@/services/api-error';
 import {
   formatListingPrice,
   getCategoryIcon,
   getCategoryLabel,
   getInitials,
-  isValidHttpUrl,
   LISTING_TYPE_SHORT_LABELS,
 } from '@/services/listing-mapper';
 import { listingsRefreshBus } from '@/services/listings-refresh-bus';
 import { userService } from '@/services/user-service';
 import type { ListingSummaryDto } from '@/types/api';
+import { pickImagesFromGallery, type PickedImageFile } from '@/utils/media-picker';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, refreshProfile, updateProfile, logout } = useAuth();
+  const { user, refreshProfile, updateProfile, uploadAvatar, deleteAvatar, logout } = useAuth();
   const { totalCount: favoriteCount, refreshFavorites } = useFavorites();
+  const { refreshConversations } = useMessaging();
 
   const [myListings, setMyListings] = useState<ListingSummaryDto[]>([]);
   const [isLoadingListings, setIsLoadingListings] = useState(true);
@@ -51,12 +54,15 @@ export default function ProfileScreen() {
   const [editFaculty, setEditFaculty] = useState('');
   const [editDepartment, setEditDepartment] = useState('');
   const [editGrade, setEditGrade] = useState('');
-  const [editAvatarUrl, setEditAvatarUrl] = useState('');
+  const [selectedAvatar, setSelectedAvatar] = useState<PickedImageFile | null>(null);
+  const [isPickingAvatar, setIsPickingAvatar] = useState(false);
+  const [isRemovingAvatar, setIsRemovingAvatar] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const userId = user?.id;
+  const resolvedAvatarUrl = resolveMediaUrl(user?.avatarUrl);
 
   const loadMyListings = useCallback(async () => {
     if (!userId) return;
@@ -104,13 +110,91 @@ export default function ProfileScreen() {
     setEditFaculty(user.faculty ?? '');
     setEditDepartment(user.department ?? '');
     setEditGrade(user.grade ?? '');
-    setEditAvatarUrl(user.avatarUrl ?? '');
+    setSelectedAvatar(null);
     setEditError(null);
     setIsEditOpen(true);
   };
 
+  const closeEditModal = () => {
+    if (isSavingProfile || isPickingAvatar || isRemovingAvatar) return;
+    setIsEditOpen(false);
+    setSelectedAvatar(null);
+    setEditError(null);
+  };
+
+  const executeRemoveAvatar = async () => {
+    if (isRemovingAvatar || isSavingProfile || isPickingAvatar) return;
+    setIsRemovingAvatar(true);
+    setEditError(null);
+    try {
+      await deleteAvatar();
+      setSelectedAvatar(null);
+      void Image.clearMemoryCache().catch(() => {});
+      void refreshConversations();
+    } catch (err) {
+      const message = getErrorMessage(err, 'Profil fotoğrafı kaldırılamadı.');
+      if (isEditOpen) {
+        setEditError(message);
+      } else {
+        Alert.alert('İşlem Başarısız', message);
+      }
+    } finally {
+      setIsRemovingAvatar(false);
+    }
+  };
+
+  const confirmRemoveAvatar = () => {
+    if (!resolvedAvatarUrl || isRemovingAvatar || isSavingProfile || isPickingAvatar) return;
+    Alert.alert(
+      'Profil fotoğrafını kaldır?',
+      'Profil fotoğrafın kaldırılacak. Devam etmek istiyor musun?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Kaldır',
+          style: 'destructive',
+          onPress: () => void executeRemoveAvatar(),
+        },
+      ]
+    );
+  };
+
+  const handlePickAvatar = async () => {
+    if (isSavingProfile || isPickingAvatar || isRemovingAvatar) return;
+    setEditError(null);
+    setIsPickingAvatar(true);
+
+    try {
+      const result = await pickImagesFromGallery({
+        allowsMultipleSelection: false,
+        selectionLimit: 1,
+        quality: 0.85,
+      });
+
+      if (result.permissionDenied) {
+        Alert.alert(
+          'Galeri İzni Gerekli',
+          'Profil fotoğrafı seçebilmek için cihazınızın fotoğraf galerisine erişim izni vermeniz gerekir.'
+        );
+        return;
+      }
+
+      if (result.rejectedReason) {
+        setEditError(result.rejectedReason);
+      }
+
+      if (!result.canceled && result.images.length > 0) {
+        setSelectedAvatar(result.images[0]);
+      }
+    } catch (err) {
+      setEditError(getErrorMessage(err, 'Fotoğraf seçilirken bir hata oluştu.'));
+    } finally {
+      setIsPickingAvatar(false);
+    }
+  };
+
   const handleSaveProfile = async () => {
-    if (isSavingProfile) return;
+    if (isSavingProfile || isPickingAvatar || isRemovingAvatar) return;
     setEditError(null);
 
     const trimmedName = editFullName.trim();
@@ -134,20 +218,24 @@ export default function ProfileScreen() {
       return;
     }
 
-    const trimmedAvatar = editAvatarUrl.trim();
-    if (trimmedAvatar && (!isValidHttpUrl(trimmedAvatar) || trimmedAvatar.length > 500)) {
-      setEditError('Profil fotoğrafı URL adresi geçerli bir HTTP/HTTPS adresi olmalıdır (maks. 500 karakter).');
-      return;
-    }
-
     setIsSavingProfile(true);
     try {
+      let latestAvatarUrl = user?.avatarUrl ?? null;
+
+      if (selectedAvatar) {
+        const uploadedProfile = await uploadAvatar(selectedAvatar);
+        latestAvatarUrl = uploadedProfile.avatarUrl;
+        setSelectedAvatar(null);
+        void Image.clearMemoryCache().catch(() => {});
+        void refreshConversations();
+      }
+
       await updateProfile({
         fullName: trimmedName,
         faculty: editFaculty.trim() || null,
         department: editDepartment.trim() || null,
         grade: editGrade.trim() || null,
-        avatarUrl: trimmedAvatar || null,
+        avatarUrl: latestAvatarUrl,
       });
       setIsEditOpen(false);
       Alert.alert('Profil Güncellendi', 'Profil bilgileriniz başarıyla kaydedildi.');
@@ -185,6 +273,7 @@ export default function ProfileScreen() {
   const marketplaceListings = myListings.filter((item) => item.type !== 'BorrowNeed');
   const borrowListings = myListings.filter((item) => item.type === 'BorrowNeed');
   const initials = getInitials(user?.fullName);
+  const modalAvatarPreviewUri = selectedAvatar?.uri ?? resolvedAvatarUrl;
 
   const openListingItem = (item: ListingSummaryDto) => {
     if (item.type === 'BorrowNeed') {
@@ -196,7 +285,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.screenContainer}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
         <Text style={styles.headerTitle}>Profilim</Text>
@@ -210,14 +299,18 @@ export default function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={isRefreshing} onRefresh={() => void handleRefresh()} />
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={BrandColors.primary}
+          />
         }>
         {/* 1. Gerçek Kullanıcı Profil Kartı */}
         <View style={styles.profileCard}>
           <View style={styles.avatarCircle}>
-            {user?.avatarUrl ? (
+            {resolvedAvatarUrl ? (
               <Image
-                source={{ uri: user.avatarUrl }}
+                source={{ uri: resolvedAvatarUrl }}
                 style={styles.avatarImage}
                 contentFit="cover"
               />
@@ -233,7 +326,7 @@ export default function ProfileScreen() {
               </Text>
               {user?.isVerifiedStudent && (
                 <View style={styles.verifiedIconWrap} accessibilityLabel="Doğrulanmış Öğrenci">
-                  <AppIcon name="check" size={12} color="#4F46E5" />
+                  <AppIcon name="check" size={12} color={BrandColors.primary} />
                 </View>
               )}
             </View>
@@ -284,7 +377,7 @@ export default function ProfileScreen() {
             onPress={openEditModal}
             activeOpacity={0.7}
             accessibilityLabel="Profili Düzenle">
-            <AppIcon name="edit" size={16} color="#0A2540" />
+            <AppIcon name="edit" size={16} color={BrandColors.primary} />
           </TouchableOpacity>
         </View>
 
@@ -294,7 +387,7 @@ export default function ProfileScreen() {
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
               <View style={styles.statIconCircle}>
-                <AppIcon name="package" size={18} color="#4F46E5" />
+                <AppIcon name="package" size={18} color={BrandColors.primary} />
               </View>
               <Text style={styles.statNumber}>{marketplaceListings.length}</Text>
               <Text style={styles.statLabel}>İlanlarım</Text>
@@ -305,8 +398,8 @@ export default function ProfileScreen() {
               activeOpacity={0.75}
               onPress={() => router.push('/favorites')}
               accessibilityLabel="Favorilerim">
-              <View style={styles.statIconCircle}>
-                <AppIcon name="heart" size={18} color="#4F46E5" />
+              <View style={styles.statIconCircleAccent}>
+                <AppIcon name="heart" size={18} color={BrandColors.accent} />
               </View>
               <Text style={styles.statNumber}>{favoriteCount}</Text>
               <Text style={styles.statLabel}>Favorilerim</Text>
@@ -318,7 +411,7 @@ export default function ProfileScreen() {
               onPress={() => router.navigate('/borrow-requests')}
               accessibilityLabel="Ödünç Taleplerim">
               <View style={styles.statIconCircle}>
-                <AppIcon name="handshake" size={18} color="#4F46E5" />
+                <AppIcon name="handshake" size={18} color={BrandColors.primary} />
               </View>
               <Text style={styles.statNumber}>{borrowListings.length}</Text>
               <Text style={styles.statLabel} numberOfLines={1}>
@@ -339,7 +432,7 @@ export default function ProfileScreen() {
 
           {isLoadingListings ? (
             <View style={styles.stateCard}>
-              <ActivityIndicator color="#0A2540" />
+              <ActivityIndicator color={BrandColors.primary} />
               <Text style={styles.stateText}>İlanlarınız yükleniyor...</Text>
             </View>
           ) : listingsError ? (
@@ -351,7 +444,7 @@ export default function ProfileScreen() {
             </View>
           ) : myListings.length === 0 ? (
             <View style={styles.stateCard}>
-              <AppIcon name="package" size={26} color="#94A3B8" />
+              <AppIcon name="package" size={26} color={BrandColors.placeholder} />
               <Text style={styles.stateTitle}>Henüz aktif ilanınız yok</Text>
               <Text style={styles.stateText}>
                 Satılık, kiralık veya ödünç talebi ilanlarınız burada listelenir.
@@ -374,7 +467,7 @@ export default function ProfileScreen() {
                           contentFit="cover"
                         />
                       ) : (
-                        <AppIcon name={getCategoryIcon(item.category)} size={20} color="#0A2540" />
+                        <AppIcon name={getCategoryIcon(item.category)} size={20} color={BrandColors.primary} />
                       )}
                     </View>
                     <View style={styles.myListingInfo}>
@@ -401,7 +494,7 @@ export default function ProfileScreen() {
                         router.push({ pathname: '/edit-listing/[id]', params: { id: item.id } })
                       }
                       accessibilityLabel="İlanı Düzenle">
-                      <AppIcon name="edit" size={15} color="#0F4C81" />
+                      <AppIcon name="edit" size={15} color={BrandColors.primary} />
                     </TouchableOpacity>
                   </TouchableOpacity>
                 </View>
@@ -416,13 +509,13 @@ export default function ProfileScreen() {
           <View style={styles.menuCard}>
             <TouchableOpacity style={styles.menuRow} activeOpacity={0.7} onPress={openEditModal}>
               <View style={styles.menuIconContainer}>
-                <AppIcon name="edit" size={17} color="#4F46E5" />
+                <AppIcon name="edit" size={17} color={BrandColors.primary} />
               </View>
               <View style={styles.menuTextContainer}>
                 <Text style={styles.menuTitle}>Profili Düzenle</Text>
-                <Text style={styles.menuSubtitle}>Ad, fakülte, bölüm, sınıf ve avatar URL</Text>
+                <Text style={styles.menuSubtitle}>Ad, fakülte, bölüm, sınıf ve profil fotoğrafı</Text>
               </View>
-              <AppIcon name="chevron.right" size={14} color="#94A3B8" />
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
             </TouchableOpacity>
 
             <View style={styles.divider} />
@@ -431,14 +524,14 @@ export default function ProfileScreen() {
               style={styles.menuRow}
               activeOpacity={0.7}
               onPress={() => router.push('/favorites')}>
-              <View style={styles.menuIconContainer}>
-                <AppIcon name="heart" size={17} color="#4F46E5" />
+              <View style={styles.menuIconContainerAccent}>
+                <AppIcon name="heart" size={17} color={BrandColors.accent} />
               </View>
               <View style={styles.menuTextContainer}>
                 <Text style={styles.menuTitle}>Favorilerim</Text>
                 <Text style={styles.menuSubtitle}>Kaydettiğin kampüs ilanları</Text>
               </View>
-              <AppIcon name="chevron.right" size={14} color="#94A3B8" />
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
             </TouchableOpacity>
 
             <View style={styles.divider} />
@@ -449,13 +542,13 @@ export default function ProfileScreen() {
               disabled={isLoggingOut}
               onPress={() => handleLogout(true)}>
               <View style={styles.menuIconContainer}>
-                <AppIcon name="shield" size={17} color="#4F46E5" />
+                <AppIcon name="shield" size={17} color={BrandColors.primary} />
               </View>
               <View style={styles.menuTextContainer}>
                 <Text style={styles.menuTitle}>Tüm Cihazlardan Çıkış Yap</Text>
                 <Text style={styles.menuSubtitle}>Tüm aktif oturum ve tokenları iptal et</Text>
               </View>
-              <AppIcon name="chevron.right" size={14} color="#94A3B8" />
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
             </TouchableOpacity>
           </View>
         </View>
@@ -487,11 +580,7 @@ export default function ProfileScreen() {
         visible={isEditOpen}
         animationType="slide"
         transparent
-        onRequestClose={() => {
-          if (!isSavingProfile) {
-            setIsEditOpen(false);
-          }
-        }}>
+        onRequestClose={closeEditModal}>
         <KeyboardAvoidingView
           style={styles.modalBackdrop}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -499,9 +588,10 @@ export default function ProfileScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Profili Düzenle</Text>
               <TouchableOpacity
-                onPress={() => !isSavingProfile && setIsEditOpen(false)}
+                onPress={closeEditModal}
+                disabled={isSavingProfile || isPickingAvatar || isRemovingAvatar}
                 accessibilityLabel="Kapat">
-                <AppIcon name="close" size={20} color="#475569" />
+                <AppIcon name="close" size={20} color={BrandColors.textMuted} />
               </TouchableOpacity>
             </View>
 
@@ -512,6 +602,86 @@ export default function ProfileScreen() {
                 </View>
               )}
 
+              {/* Profil Fotoğrafı Seçimi */}
+              <View style={styles.avatarEditorCard}>
+                <View style={styles.avatarPreviewCircle}>
+                  {modalAvatarPreviewUri ? (
+                    <Image
+                      source={{ uri: modalAvatarPreviewUri }}
+                      style={styles.avatarImage}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <Text style={styles.avatarPreviewText}>{initials}</Text>
+                  )}
+                </View>
+
+                <View style={styles.avatarEditorInfo}>
+                  <Text style={styles.avatarEditorTitle}>Profil Fotoğrafı</Text>
+                  <Text style={styles.avatarEditorHint}>
+                    {selectedAvatar
+                      ? 'Yeni fotoğraf seçildi. Kaydet dediğinizde yüklenecek.'
+                      : 'Galeriden JPG, PNG veya WebP (maks. 5 MB) seçin.'}
+                  </Text>
+                  <View style={styles.avatarEditorActions}>
+                    <TouchableOpacity
+                      style={[
+                        styles.pickAvatarBtn,
+                        (isSavingProfile || isPickingAvatar || isRemovingAvatar) &&
+                          styles.saveBtnDisabled,
+                      ]}
+                      onPress={() => void handlePickAvatar()}
+                      disabled={isSavingProfile || isPickingAvatar || isRemovingAvatar}
+                      activeOpacity={0.8}>
+                      {isPickingAvatar ? (
+                        <ActivityIndicator size="small" color={BrandColors.primary} />
+                      ) : (
+                        <>
+                          <AppIcon name="photo" size={15} color={BrandColors.primary} />
+                          <Text style={styles.pickAvatarBtnText}>
+                            {selectedAvatar ? 'Değiştir' : 'Galeriden Seç'}
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+
+                    {selectedAvatar && !isSavingProfile && !isRemovingAvatar && (
+                      <TouchableOpacity
+                        style={styles.clearAvatarSelectionBtn}
+                        onPress={() => setSelectedAvatar(null)}
+                        activeOpacity={0.8}>
+                        <Text style={styles.clearAvatarSelectionText}>Vazgeç</Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {resolvedAvatarUrl && (
+                      <TouchableOpacity
+                        style={[
+                          styles.removeAvatarBtn,
+                          (isSavingProfile || isPickingAvatar || isRemovingAvatar) &&
+                            styles.saveBtnDisabled,
+                        ]}
+                        onPress={confirmRemoveAvatar}
+                        disabled={isSavingProfile || isPickingAvatar || isRemovingAvatar}
+                        activeOpacity={0.8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Profil fotoğrafını kaldır">
+                        {isRemovingAvatar ? (
+                          <ActivityIndicator size="small" color={BrandColors.danger} />
+                        ) : (
+                          <>
+                            <AppIcon name="trash" size={14} color={BrandColors.danger} />
+                            <Text style={styles.removeAvatarBtnText}>
+                              Profil fotoğrafını kaldır
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </View>
+
               <View style={styles.formField}>
                 <Text style={styles.formLabel}>Ad Soyad *</Text>
                 <TextInput
@@ -519,7 +689,7 @@ export default function ProfileScreen() {
                   value={editFullName}
                   onChangeText={setEditFullName}
                   placeholder="Ad Soyad"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={BrandColors.placeholder}
                   editable={!isSavingProfile}
                 />
               </View>
@@ -531,7 +701,7 @@ export default function ProfileScreen() {
                   value={editFaculty}
                   onChangeText={setEditFaculty}
                   placeholder="Örn: İktisat Fakültesi"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={BrandColors.placeholder}
                   editable={!isSavingProfile}
                 />
               </View>
@@ -543,7 +713,7 @@ export default function ProfileScreen() {
                   value={editDepartment}
                   onChangeText={setEditDepartment}
                   placeholder="Örn: Yönetim Bilişim Sistemleri"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={BrandColors.placeholder}
                   editable={!isSavingProfile}
                 />
               </View>
@@ -555,21 +725,7 @@ export default function ProfileScreen() {
                   value={editGrade}
                   onChangeText={setEditGrade}
                   placeholder="Örn: 3. Sınıf"
-                  placeholderTextColor="#94A3B8"
-                  editable={!isSavingProfile}
-                />
-              </View>
-
-              <View style={styles.formField}>
-                <Text style={styles.formLabel}>Profil Fotoğrafı URL (HTTP/HTTPS)</Text>
-                <TextInput
-                  style={styles.formInput}
-                  value={editAvatarUrl}
-                  onChangeText={setEditAvatarUrl}
-                  placeholder="https://..."
-                  placeholderTextColor="#94A3B8"
-                  autoCapitalize="none"
-                  autoCorrect={false}
+                  placeholderTextColor={BrandColors.placeholder}
                   editable={!isSavingProfile}
                 />
               </View>
@@ -577,14 +733,18 @@ export default function ProfileScreen() {
               <View style={styles.modalActions}>
                 <TouchableOpacity
                   style={styles.cancelBtn}
-                  onPress={() => setIsEditOpen(false)}
-                  disabled={isSavingProfile}>
+                  onPress={closeEditModal}
+                  disabled={isSavingProfile || isPickingAvatar || isRemovingAvatar}>
                   <Text style={styles.cancelBtnText}>İptal</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.saveBtn, isSavingProfile && styles.saveBtnDisabled]}
+                  style={[
+                    styles.saveBtn,
+                    (isSavingProfile || isPickingAvatar || isRemovingAvatar) &&
+                      styles.saveBtnDisabled,
+                  ]}
                   onPress={() => void handleSaveProfile()}
-                  disabled={isSavingProfile}>
+                  disabled={isSavingProfile || isPickingAvatar || isRemovingAvatar}>
                   {isSavingProfile ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
@@ -603,19 +763,17 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   header: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.primary,
     paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    paddingBottom: 14,
   },
   headerTitle: {
     fontSize: 22,
-    fontWeight: '800',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: '#FFFFFF',
     letterSpacing: -0.4,
   },
   scrollView: {
@@ -626,22 +784,22 @@ const styles = StyleSheet.create({
     paddingTop: 14,
   },
   profileCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 16,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'flex-start',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     marginBottom: 18,
   },
   avatarCircle: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#EEF2FF',
-    borderWidth: 1,
-    borderColor: '#E0E7FF',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: BrandColors.primarySoft,
+    borderWidth: 1.5,
+    borderColor: BrandColors.border,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
@@ -653,8 +811,8 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 19,
-    fontWeight: '700',
-    color: '#4F46E5',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   profileInfo: {
     flex: 1,
@@ -666,32 +824,32 @@ const styles = StyleSheet.create({
   },
   userName: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
     flexShrink: 1,
   },
   verifiedIconWrap: {
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: BrandColors.primarySoft,
     justifyContent: 'center',
     alignItems: 'center',
   },
   emailText: {
     fontSize: 12.5,
-    color: '#64748B',
+    color: BrandColors.textMuted,
     marginTop: 2,
   },
   universityText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#0F4C81',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
     marginTop: 3,
   },
   facultyText: {
     fontSize: 12,
-    color: '#475569',
+    color: BrandColors.textMuted,
     marginTop: 2,
   },
   badgesWrap: {
@@ -701,26 +859,26 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   neutralBadge: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: BrandColors.surfaceMuted,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   neutralBadgeText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#475569',
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.textMuted,
   },
   roleBadge: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: BrandColors.primarySoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   roleBadgeText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#4F46E5',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   emailVerifiedBadge: {
     backgroundColor: '#ECFDF5',
@@ -736,23 +894,23 @@ const styles = StyleSheet.create({
     color: '#065F46',
   },
   studentVerifiedBadge: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: BrandColors.accentSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: '#FCD9B6',
   },
   studentVerifiedBadgeText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#1D4ED8',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.accentText,
   },
   editButton: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: BrandColors.surfaceMuted,
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 8,
@@ -767,17 +925,17 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   sectionHeader: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
+    fontSize: 12.5,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
   },
   sectionActionLink: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#0F4C81',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.accentText,
     marginBottom: 8,
   },
   statsRow: {
@@ -786,51 +944,60 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
   },
   statIconCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: BrandColors.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  statIconCircleAccent: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: BrandColors.accentSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 8,
   },
   statNumber: {
     fontSize: 18,
-    fontWeight: '800',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   statLabel: {
     fontSize: 11.5,
-    color: '#64748B',
-    fontWeight: '500',
+    color: BrandColors.textMuted,
+    fontFamily: BrandFonts.medium,
     marginTop: 2,
   },
   stateCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 14,
     padding: 20,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     gap: 6,
   },
   stateTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   stateText: {
     fontSize: 12.5,
-    color: '#64748B',
+    color: BrandColors.textMuted,
     textAlign: 'center',
   },
   errorText: {
@@ -841,7 +1008,7 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     marginTop: 6,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
@@ -849,13 +1016,13 @@ const styles = StyleSheet.create({
   retryButtonText: {
     color: '#FFFFFF',
     fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   myListingsCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     overflow: 'hidden',
   },
   myListingRow: {
@@ -868,7 +1035,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 10,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: BrandColors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -887,39 +1054,39 @@ const styles = StyleSheet.create({
   },
   myListingType: {
     fontSize: 10.5,
-    fontWeight: '800',
-    color: '#0F4C81',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.accentText,
   },
   myListingCategory: {
     fontSize: 11,
-    color: '#64748B',
+    color: BrandColors.textMuted,
     flexShrink: 1,
   },
   myListingTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.text,
     marginTop: 2,
   },
   myListingPrice: {
     fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
     marginTop: 2,
   },
   inlineEditBtn: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: BrandColors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   menuCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     overflow: 'hidden',
   },
   menuRow: {
@@ -932,7 +1099,16 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: BrandColors.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  menuIconContainerAccent: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: BrandColors.accentSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -942,17 +1118,17 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#0F172A',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.text,
   },
   menuSubtitle: {
     fontSize: 12,
-    color: '#64748B',
+    color: BrandColors.textMuted,
     marginTop: 1,
   },
   divider: {
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: BrandColors.borderSubtle,
     marginLeft: 14,
   },
   logoutContainer: {
@@ -975,7 +1151,7 @@ const styles = StyleSheet.create({
   },
   logoutText: {
     fontSize: 14.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
     color: '#DC2626',
   },
   modalBackdrop: {
@@ -984,7 +1160,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -999,8 +1175,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   editErrorBox: {
     backgroundColor: '#FEF2F2',
@@ -1015,24 +1191,117 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
   },
+  avatarEditorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: BrandColors.background,
+    borderWidth: 1,
+    borderColor: BrandColors.border,
+    borderRadius: 14,
+    padding: 12,
+    gap: 14,
+    marginBottom: 16,
+  },
+  avatarPreviewCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: BrandColors.primarySoft,
+    borderWidth: 2,
+    borderColor: BrandColors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarPreviewText: {
+    fontSize: 22,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+  },
+  avatarEditorInfo: {
+    flex: 1,
+  },
+  avatarEditorTitle: {
+    fontSize: 13.5,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+  },
+  avatarEditorHint: {
+    fontSize: 11.5,
+    color: BrandColors.textMuted,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  avatarEditorActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    flexWrap: 'wrap',
+  },
+  pickAvatarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: BrandColors.primarySoft,
+    borderWidth: 1,
+    borderColor: '#CBD8E8',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  pickAvatarBtnText: {
+    fontSize: 12.5,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+  },
+  clearAvatarSelectionBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BrandColors.border,
+    backgroundColor: BrandColors.surface,
+  },
+  clearAvatarSelectionText: {
+    fontSize: 12,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.textMuted,
+  },
+  removeAvatarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BrandColors.dangerBorder,
+    backgroundColor: BrandColors.dangerSoft,
+  },
+  removeAvatarBtnText: {
+    fontSize: 12,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.danger,
+  },
   formField: {
     marginBottom: 12,
   },
   formLabel: {
     fontSize: 12.5,
-    fontWeight: '600',
-    color: '#334155',
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.primary,
     marginBottom: 6,
   },
   formInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     height: 46,
     fontSize: 14,
-    color: '#0F172A',
+    color: BrandColors.text,
   },
   modalActions: {
     flexDirection: 'row',
@@ -1044,20 +1313,20 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: BrandColors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelBtnText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.textMuted,
   },
   saveBtn: {
     flex: 1,
     height: 46,
     borderRadius: 12,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1066,7 +1335,7 @@ const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
     color: '#FFFFFF',
   },
 });

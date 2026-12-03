@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { buildAuthorizedImageSource } from '@/config/api';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { apiClient } from '@/services/api-client';
 import { getErrorMessage } from '@/services/api-error';
@@ -700,7 +701,7 @@ export default function EditListingScreen() {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   flexOne: {
     flex: 1,
@@ -711,7 +712,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
     gap: 10,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   centerText: {
     fontSize: 13.5,
@@ -754,18 +755,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: BrandColors.border,
     gap: 12,
   },
   backButton: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -774,8 +775,8 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 19,
-    fontWeight: '800',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   headerSubtitle: {
     fontSize: 12,
@@ -827,8 +828,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   typeBtnSelected: {
-    backgroundColor: '#0A2540',
-    borderColor: '#0A2540',
+    backgroundColor: BrandColors.primary,
+    borderColor: BrandColors.primary,
   },
   typeBtnText: {
     fontSize: 11.5,
@@ -866,8 +867,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   chipSelected: {
-    backgroundColor: '#0A2540',
-    borderColor: '#0A2540',
+    backgroundColor: BrandColors.primary,
+    borderColor: BrandColors.primary,
   },
   chipText: {
     fontSize: 12,
@@ -980,18 +981,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#0A2540',
+    borderColor: BrandColors.primary,
     borderRadius: 12,
     paddingVertical: 13,
     paddingHorizontal: 14,
   },
   galleryUploadBtnText: {
-    color: '#0A2540',
+    color: BrandColors.primary,
     fontSize: 13.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   starBtn: {
     padding: 4,
@@ -1001,7 +1002,7 @@ const styles = StyleSheet.create({
     marginTop: 22,
     height: 52,
     borderRadius: 14,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1011,6 +1012,6 @@ const styles = StyleSheet.create({
   submitBtnText: {
     color: '#FFFFFF',
     fontSize: 15.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
 });

@@ -165,6 +165,7 @@ const { apiClient } = await import('../api-client.ts');
 const { ApiError } = await import('../api-error.ts');
 const { messagingService } = await import('../messaging-service.ts');
 const { listingService } = await import('../listing-service.ts');
+const { userService } = await import('../user-service.ts');
 const { tokenStorage } = await import('../token-storage.ts');
 
 const originalFetch = globalThis.fetch;
@@ -635,4 +636,108 @@ test('web platform multipart uploads continue using fetch untouched (never XHR)'
     { fieldName: 'files', value: fakeWebFile, filename: 'web-photo.png' },
   ]);
   assert.deepEqual(result, { id: 'web-msg-1', attachments: [] });
+});
+
+test('user avatar upload on Android uses native XHR multipart transport to POST /api/users/me/avatar', async () => {
+  resetHarness('android');
+  await tokenStorage.saveTokens('avatar-access-token', 'avatar-refresh-token');
+
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error('fetch should not be used for native multipart avatar upload');
+  };
+
+  const updatedProfile = {
+    id: 'user-42',
+    email: 'ogrenci@ogr.iu.edu.tr',
+    fullName: 'Deneme Öğrenci',
+    university: 'İstanbul Üniversitesi',
+    faculty: 'İktisat Fakültesi',
+    department: 'YBS',
+    grade: '3. Sınıf',
+    avatarUrl: '/api/media/avatars/user-42/avatar-new.png',
+    role: 'Student',
+    isEmailVerified: true,
+    isVerifiedStudent: true,
+    createdAtUtc: '2026-12-03T12:00:00Z',
+  };
+
+  FakeXMLHttpRequest.handler = (xhr) => {
+    queueMicrotask(() => {
+      xhr.status = 200;
+      xhr.responseText = JSON.stringify(updatedProfile);
+      xhr.onload?.();
+    });
+  };
+
+  const result = await userService.uploadAvatar({
+    uri: 'file:///data/user/0/app/cache/profile.png',
+    fileName: 'profile.png',
+    mimeType: 'image/png',
+  });
+
+  assert.equal(fetchCalls, 0);
+  assert.equal(FakeXMLHttpRequest.instances.length, 1);
+
+  const req = FakeXMLHttpRequest.instances[0];
+  assert.equal(req.method, 'POST');
+  assert.equal(req.url, 'http://10.0.2.2:5177/api/users/me/avatar');
+  assert.equal(req.headers.Authorization, 'Bearer avatar-access-token');
+  assert.equal(
+    Object.keys(req.headers).some((k) => k.toLowerCase() === 'content-type'),
+    false
+  );
+  assert.deepEqual(req.body.getParts(), [
+    {
+      fieldName: 'file',
+      value: {
+        uri: 'file:///data/user/0/app/cache/profile.png',
+        name: 'profile.png',
+        type: 'image/png',
+      },
+      filename: undefined,
+    },
+  ]);
+  assert.deepEqual(result, updatedProfile);
+});
+
+test('user avatar delete sends authenticated DELETE /api/users/me/avatar and returns cleared avatarUrl', async () => {
+  resetHarness('android');
+  await tokenStorage.saveTokens('delete-avatar-token', 'delete-avatar-refresh');
+
+  const fetchCalls = [];
+  const clearedProfile = {
+    id: 'user-42',
+    email: 'ogrenci@ogr.iu.edu.tr',
+    fullName: 'Deneme Öğrenci',
+    university: 'İstanbul Üniversitesi',
+    faculty: 'İktisat Fakültesi',
+    department: 'YBS',
+    grade: '3. Sınıf',
+    avatarUrl: null,
+    role: 'Student',
+    isEmailVerified: true,
+    isVerifiedStudent: true,
+    createdAtUtc: '2026-12-03T12:00:00Z',
+  };
+
+  globalThis.fetch = async (url, init) => {
+    fetchCalls.push({ url, init });
+    return {
+      status: 200,
+      ok: true,
+      text: async () => JSON.stringify(clearedProfile),
+    };
+  };
+
+  const result = await userService.deleteAvatar();
+
+  assert.equal(FakeXMLHttpRequest.instances.length, 0);
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].url, 'http://10.0.2.2:5177/api/users/me/avatar');
+  assert.equal(fetchCalls[0].init.method, 'DELETE');
+  assert.equal(fetchCalls[0].init.headers.Authorization, 'Bearer delete-avatar-token');
+  assert.equal(result.avatarUrl, null);
+  assert.deepEqual(result, clearedProfile);
 });

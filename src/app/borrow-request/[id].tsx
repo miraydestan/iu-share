@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,6 +14,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { resolveMediaUrl } from '@/config/api';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
 import { useMessaging } from '@/context/messaging-context';
@@ -231,7 +234,15 @@ export default function BorrowRequestDetailScreen() {
           <Text style={styles.sectionTitle}>Talep Sahibi</Text>
           <View style={styles.ownerCard}>
             <View style={styles.ownerAvatar}>
-              <Text style={styles.ownerAvatarText}>{getInitials(request.owner.fullName)}</Text>
+              {resolveMediaUrl(request.owner.avatarUrl) ? (
+                <Image
+                  source={{ uri: resolveMediaUrl(request.owner.avatarUrl)! }}
+                  style={styles.ownerAvatarImage}
+                  contentFit="cover"
+                />
+              ) : (
+                <Text style={styles.ownerAvatarText}>{getInitials(request.owner.fullName)}</Text>
+              )}
             </View>
             <View style={styles.ownerInfo}>
               <Text style={styles.ownerName}>{request.owner.fullName}</Text>
@@ -313,7 +324,7 @@ export default function BorrowRequestDetailScreen() {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   centerContainer: {
     flex: 1,
@@ -321,7 +332,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
     gap: 10,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   centerText: {
     fontSize: 13.5,
@@ -365,24 +376,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: BrandColors.border,
   },
   headerIconBtn: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 17,
-    fontWeight: '700',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   scrollView: {
     flex: 1,
@@ -474,14 +485,19 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: BrandColors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  ownerAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
   ownerAvatarText: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#4F46E5',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   ownerInfo: {
     flex: 1,
@@ -519,9 +535,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: BrandColors.border,
     paddingHorizontal: 16,
     paddingTop: 12,
   },
@@ -533,7 +549,7 @@ const styles = StyleSheet.create({
     flex: 2,
     height: 48,
     borderRadius: 13,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -542,7 +558,7 @@ const styles = StyleSheet.create({
   editBtnText: {
     color: '#FFFFFF',
     fontSize: 14.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   deleteBtn: {
     flex: 1,
@@ -557,12 +573,12 @@ const styles = StyleSheet.create({
   deleteBtnText: {
     color: '#DC2626',
     fontSize: 14.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   contactBtn: {
     height: 48,
     borderRadius: 13,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -571,6 +587,6 @@ const styles = StyleSheet.create({
   contactBtnText: {
     color: '#FFFFFF',
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
 });

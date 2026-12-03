@@ -7,6 +7,7 @@ import type {
   UpdateUserProfileRequest,
   UserProfileDto,
 } from '@/types/api';
+import { appendPickedImageToFormData, type PickedImageFile } from '@/utils/media-picker';
 
 export const userService = {
   getCurrentProfile(): Promise<UserProfileDto> {
@@ -15,6 +16,16 @@ export const userService = {
 
   updateCurrentProfile(payload: UpdateUserProfileRequest): Promise<UserProfileDto> {
     return apiClient.put<UserProfileDto>('/api/users/me', payload);
+  },
+
+  uploadAvatar(image: PickedImageFile): Promise<UserProfileDto> {
+    const formData = new FormData();
+    appendPickedImageToFormData(formData, 'file', image);
+    return apiClient.postFormData<UserProfileDto>('/api/users/me/avatar', formData);
+  },
+
+  deleteAvatar(): Promise<UserProfileDto> {
+    return apiClient.delete<UserProfileDto>('/api/users/me/avatar');
   },
 
   getPublicProfile(userId: string): Promise<PublicUserProfileDto> {

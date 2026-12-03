@@ -94,10 +94,10 @@ function parseJsonSafe(rawText: string): unknown {
 
 function getDeviceLabel(): string {
   return Platform.OS === 'ios'
-    ? 'IUShare iOS'
+    ? 'Vefalaş iOS'
     : Platform.OS === 'android'
-    ? 'IUShare Android'
-    : 'IUShare Web';
+    ? 'Vefalaş Android'
+    : 'Vefalaş Web';
 }
 
 interface HttpTransportResponse {

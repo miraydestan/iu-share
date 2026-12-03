@@ -1,8 +1,14 @@
+import {
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  useFonts,
+} from '@expo-google-fonts/poppins';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { FavoritesProvider } from '@/context/favorites-context';
 import { MessagingProvider } from '@/context/messaging-context';
@@ -15,7 +21,7 @@ function RootNavigator() {
   if (isInitializing) {
     return (
       <View style={styles.initializingContainer}>
-        <ActivityIndicator size="large" color="#0A2540" />
+        <ActivityIndicator size="large" color={BrandColors.primary} />
         <Text style={styles.initializingText}>Oturum kontrol ediliyor...</Text>
       </View>
     );
@@ -81,6 +87,15 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const [fontsLoaded, fontError] = useFonts({
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+  });
+
+  if (!fontsLoaded && !fontError) {
+    return null;
+  }
+
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider>
@@ -98,14 +113,14 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   initializingContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
   },
   initializingText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#475569',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.textMuted,
   },
 });

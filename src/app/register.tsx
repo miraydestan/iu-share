@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { getErrorMessage } from '@/services/api-error';
 import {
@@ -151,7 +152,9 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.cardContainer}>
-            <Text style={styles.cardTitle}>IUShare&apos;a Katıl</Text>
+            <Text style={styles.cardTitle}>
+              Vefa<Text style={styles.cardTitleAccent}>laş</Text>&apos;a Katıl
+            </Text>
             <Text style={styles.cardSubtitle}>
               İstanbul Üniversitesi e-posta adresinle kayıt ol ve e-postanı doğrula
             </Text>
@@ -317,7 +320,7 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#091526',
+    backgroundColor: BrandColors.primary,
   },
   backdropOverlay: {
     position: 'absolute',
@@ -325,7 +328,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(7, 18, 38, 0.72)',
+    backgroundColor: 'rgba(31, 58, 95, 0.76)',
   },
   keyboardAvoid: {
     flex: 1,
@@ -363,15 +366,18 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'rgba(250, 246, 239, 0.97)',
     borderRadius: 24,
     paddingHorizontal: 22,
     paddingVertical: 24,
   },
   cardTitle: {
-    fontSize: 21,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: 22,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+  },
+  cardTitleAccent: {
+    color: BrandColors.accent,
   },
   cardSubtitle: {
     fontSize: 13,
@@ -449,7 +455,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   primaryButton: {
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     height: 50,
     borderRadius: 14,
     justifyContent: 'center',
@@ -461,8 +467,8 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: '#FFFFFF',
-    fontSize: 14.5,
-    fontWeight: '700',
+    fontSize: 15,
+    fontFamily: BrandFonts.semibold,
   },
   bottomLinkRow: {
     flexDirection: 'row',
@@ -471,11 +477,12 @@ const styles = StyleSheet.create({
   },
   bottomLinkText: {
     fontSize: 13,
-    color: '#64748B',
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.textMuted,
   },
   bottomLinkAction: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#0F4C81',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
 });

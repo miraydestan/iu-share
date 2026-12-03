@@ -11,12 +11,20 @@ public static partial class MediaStoragePaths
 {
     public const string ListingsRootSegment = "listings";
     public const string MessagesRootSegment = "messages";
+    public const string AvatarsRootSegment = "avatars";
+    private const string AvatarUrlPrefix = "/api/media/avatars/";
 
     public static string BuildListingCategoryDirectory(Guid listingId) =>
         $"{ListingsRootSegment}/{listingId:N}";
 
     public static string BuildMessageCategoryDirectory(Guid conversationId) =>
         $"{MessagesRootSegment}/{conversationId:N}";
+
+    public static string BuildAvatarCategoryDirectory(Guid userId) =>
+        $"{AvatarsRootSegment}/{userId:N}";
+
+    public static string BuildAvatarPublicUrl(Guid userId, string fileName) =>
+        $"{AvatarUrlPrefix}{userId:D}/{fileName}";
 
     public static bool IsValidListingStorageKey(Guid listingId, string? storageKey) =>
         listingId != Guid.Empty &&
@@ -25,6 +33,41 @@ public static partial class MediaStoragePaths
     public static bool IsValidMessageAttachmentStorageKey(Guid conversationId, string? storageKey) =>
         conversationId != Guid.Empty &&
         IsValidScopedStorageKey(MessagesRootSegment, conversationId.ToString("N"), storageKey);
+
+    public static bool IsValidAvatarStorageKey(Guid userId, string? storageKey) =>
+        userId != Guid.Empty &&
+        IsValidScopedStorageKey(AvatarsRootSegment, userId.ToString("N"), storageKey);
+
+    public static bool TryExtractAvatarStorageKeyForUser(Guid userId, string? avatarUrl, out string storageKey)
+    {
+        storageKey = string.Empty;
+        if (userId == Guid.Empty || string.IsNullOrWhiteSpace(avatarUrl))
+        {
+            return false;
+        }
+
+        var trimmed = avatarUrl.Trim();
+        var expectedPrefix = $"{AvatarUrlPrefix}{userId:D}/";
+        if (!trimmed.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var fileName = trimmed[expectedPrefix.Length..];
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains('/') || fileName.Contains('?'))
+        {
+            return false;
+        }
+
+        var candidate = $"{AvatarsRootSegment}/{userId:N}/{fileName}";
+        if (!IsValidAvatarStorageKey(userId, candidate))
+        {
+            return false;
+        }
+
+        storageKey = candidate;
+        return true;
+    }
 
     private static bool IsValidScopedStorageKey(
         string expectedRootSegment,

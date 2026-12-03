@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { getErrorMessage } from '@/services/api-error';
 import {
@@ -319,7 +320,7 @@ export default function ForgotPasswordScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#091526',
+    backgroundColor: BrandColors.primaryDark,
   },
   backdropOverlay: {
     position: 'absolute',
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(7, 18, 38, 0.72)',
+    backgroundColor: 'rgba(20, 39, 66, 0.78)',
   },
   keyboardAvoid: {
     flex: 1,
@@ -451,7 +452,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   primaryButton: {
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     height: 50,
     borderRadius: 14,
     justifyContent: 'center',
@@ -459,9 +460,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   secondaryButton: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: BrandColors.background,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: BrandColors.border,
     height: 46,
     borderRadius: 13,
     justifyContent: 'center',
@@ -469,9 +470,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   secondaryButtonText: {
-    color: '#0A2540',
+    color: BrandColors.primary,
     fontSize: 13.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   buttonDisabled: {
     opacity: 0.6,
@@ -479,7 +480,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   textLinkButton: {
     alignItems: 'center',
@@ -487,7 +488,7 @@ const styles = StyleSheet.create({
   },
   textLinkLabel: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#0F4C81',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
 });

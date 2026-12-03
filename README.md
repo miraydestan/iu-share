@@ -1,6 +1,6 @@
-# IUShare — İstanbul University Campus Marketplace
+# Vefalaş — İstanbul University Campus Marketplace
 
-**IUShare** is a full-stack mobile marketplace and campus sharing platform built for İstanbul University students (`@ogr.iu.edu.tr` and `@istanbul.edu.tr`). Students can list items for sale, rent, or borrow requests, save favorites, upload listing photos, and exchange real-time text and photo messages over SignalR.
+**Vefalaş** (*"Al, Sat, Paylaş. Kampüste buluş."*) is a full-stack mobile marketplace and campus sharing platform built for İstanbul University students (`@ogr.iu.edu.tr` and `@istanbul.edu.tr`). Students can list items for sale, rent, or borrow requests, save favorites, upload listing and profile photos, and exchange real-time text and photo messages over SignalR.
 
 ---
 

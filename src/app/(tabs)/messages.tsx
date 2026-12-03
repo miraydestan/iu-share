@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { resolveMediaUrl } from '@/config/api';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useMessaging } from '@/context/messaging-context';
 import {
   formatListingPrice,
@@ -280,7 +281,7 @@ export default function MessagesScreen() {
 
   return (
     <View style={styles.screenContainer}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       {/* Header */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
@@ -300,21 +301,12 @@ export default function MessagesScreen() {
             </View>
           )}
 
-          {connectionState === 'connected' ? (
-            <View style={styles.livePill}>
-              <View style={styles.liveDot} />
-              <Text style={styles.livePillText}>Canlı</Text>
-            </View>
-          ) : connectionState === 'reconnecting' || connectionState === 'connecting' ? (
+          {connectionState === 'reconnecting' || connectionState === 'connecting' ? (
             <View style={styles.reconnectingPill}>
               <Text style={styles.reconnectingPillText}>Bağlanıyor...</Text>
             </View>
           ) : null}
         </View>
-
-        <Text style={styles.headerSubtitle}>
-          İstanbul Üniversitesi içi gerçek zamanlı mesajlaşma
-        </Text>
 
         {/* Sohbet Arama */}
         <View style={styles.searchBar}>
@@ -376,14 +368,12 @@ export default function MessagesScreen() {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   header: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.primary,
     paddingHorizontal: 16,
     paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -392,12 +382,12 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 22,
-    fontWeight: '800',
-    color: '#0A2540',
-    letterSpacing: -0.4,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.onPrimary,
+    letterSpacing: -0.3,
   },
   headerUnreadBadge: {
-    backgroundColor: '#0F4C81',
+    backgroundColor: BrandColors.accent,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
@@ -405,41 +395,18 @@ const styles = StyleSheet.create({
   headerUnreadBadgeText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   headerCountBadge: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: 'rgba(250, 246, 239, 0.16)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
   },
   headerCountBadgeText: {
-    color: '#64748B',
+    color: BrandColors.onPrimary,
     fontSize: 11,
-    fontWeight: '600',
-  },
-  livePill: {
-    marginLeft: 'auto',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10B981',
-  },
-  livePillText: {
-    color: '#047857',
-    fontSize: 10,
-    fontWeight: '700',
+    fontFamily: BrandFonts.medium,
   },
   reconnectingPill: {
     marginLeft: 'auto',
@@ -453,20 +420,15 @@ const styles = StyleSheet.create({
   reconnectingPillText: {
     color: '#B45309',
     fontSize: 10,
-    fontWeight: '700',
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 4,
+    fontFamily: BrandFonts.semibold,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     paddingHorizontal: 12,
     paddingVertical: Platform.OS === 'ios' ? 8 : 4,
     marginTop: 12,

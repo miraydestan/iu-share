@@ -1,9 +1,11 @@
 using IUShare.API.DTOs.Common;
 using IUShare.API.DTOs.Listings;
 using IUShare.API.DTOs.Users;
+using IUShare.API.Extensions;
 using IUShare.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace IUShare.API.Controllers;
 
@@ -39,6 +41,43 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         CancellationToken cancellationToken)
     {
         var profile = await userService.UpdateCurrentProfileAsync(request, cancellationToken);
+        return Ok(profile);
+    }
+
+    /// <summary>
+    /// Uploads a validated profile avatar image (JPG, PNG, WebP) for the current authenticated user
+    /// and removes the user's previous locally stored avatar file upon success.
+    /// </summary>
+    [HttpPost("me/avatar")]
+    [Authorize]
+    [EnableRateLimiting(ServiceCollectionExtensions.MediaUploadRateLimitPolicy)]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<UserProfileDto>> UploadAvatar(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        var profile = await userService.UploadCurrentUserAvatarAsync(file, cancellationToken);
+        return Ok(profile);
+    }
+
+    /// <summary>
+    /// Removes the current authenticated user's profile avatar, clearing AvatarUrl in the database
+    /// and deleting the user's own locally stored avatar file if it is no longer referenced.
+    /// </summary>
+    [HttpDelete("me/avatar")]
+    [Authorize]
+    [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<UserProfileDto>> DeleteAvatar(CancellationToken cancellationToken)
+    {
+        var profile = await userService.DeleteCurrentUserAvatarAsync(cancellationToken);
         return Ok(profile);
     }
 

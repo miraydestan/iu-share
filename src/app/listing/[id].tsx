@@ -16,7 +16,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import {
+  ImageLightboxModal,
+  type LightboxImageItem,
+} from '@/components/ui/image-lightbox-modal';
 import { buildAuthorizedImageSource, resolveMediaUrl } from '@/config/api';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
 import { useMessaging } from '@/context/messaging-context';
@@ -56,6 +61,8 @@ export default function ListingDetailScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
+  const [lightboxVisible, setLightboxVisible] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
   const trackedViewIdRef = useRef<string | null>(null);
   const isDeletedRef = useRef(false);
 
@@ -210,17 +217,28 @@ export default function ListingDetailScreen() {
   const formattedDate = formatTurkishDate(listing.createdAtUtc);
   const formattedPrice = formatListingPrice(listing);
   const validImages = listing.images.filter((img) => !failedImageIds.has(img.id));
+  const lightboxItems: LightboxImageItem[] = [];
+  validImages.forEach((img, idx) => {
+    const source = buildAuthorizedImageSource(img.imageUrl, authToken);
+    if (source) {
+      lightboxItems.push({
+        id: img.id,
+        source,
+        accessibilityLabel: `${listing.title} - Görsel ${idx + 1}`,
+      });
+    }
+  });
 
   return (
     <View style={styles.screenContainer}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 6, 14) }]}>
         <TouchableOpacity
           onPress={handleBack}
           style={styles.headerIconButton}
           accessibilityLabel="Geri Dön">
-          <AppIcon name="arrow.left" size={18} color="#0A2540" />
+          <AppIcon name="arrow.left" size={18} color={BrandColors.onPrimary} />
         </TouchableOpacity>
 
         <Text style={styles.headerTitle}>İlan Detayı</Text>
@@ -230,7 +248,11 @@ export default function ListingDetailScreen() {
           disabled={favBusy}
           style={[styles.headerIconButton, fav && styles.headerIconButtonFav]}
           accessibilityLabel={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
-          <AppIcon name={fav ? 'heart.fill' : 'heart'} size={19} color="#EF4444" />
+          <AppIcon
+            name={fav ? 'heart.fill' : 'heart'}
+            size={19}
+            color={fav ? '#EF4444' : BrandColors.onPrimary}
+          />
         </TouchableOpacity>
       </View>
 
@@ -240,31 +262,36 @@ export default function ListingDetailScreen() {
         showsVerticalScrollIndicator={false}>
         {/* Görseller */}
         <View style={styles.heroContainer}>
-          {validImages.length > 0 ? (
+          {lightboxItems.length > 0 ? (
             <ScrollView
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
               style={styles.galleryScroll}>
-              {validImages.map((img) => {
-                const imageSource = buildAuthorizedImageSource(img.imageUrl, authToken);
-                if (!imageSource) return null;
-                return (
+              {lightboxItems.map((item, idx) => (
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.92}
+                  onPress={() => {
+                    setLightboxIndex(idx);
+                    setLightboxVisible(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${listing.title} fotoğrafını büyüt (${idx + 1}/${lightboxItems.length})`}>
                   <Image
-                    key={img.id}
-                    source={imageSource}
+                    source={item.source}
                     style={styles.heroImage}
                     contentFit="cover"
                     onError={() =>
                       setFailedImageIds((prev) => {
                         const next = new Set(prev);
-                        next.add(img.id);
+                        next.add(item.id);
                         return next;
                       })
                     }
                   />
-                );
-              })}
+                </TouchableOpacity>
+              ))}
             </ScrollView>
           ) : (
             <View style={styles.heroPlaceholder}>
@@ -463,6 +490,13 @@ export default function ListingDetailScreen() {
           </TouchableOpacity>
         )}
       </View>
+
+      <ImageLightboxModal
+        visible={lightboxVisible}
+        images={lightboxItems}
+        initialIndex={lightboxIndex}
+        onClose={() => setLightboxVisible(false)}
+      />
     </View>
   );
 }
@@ -470,11 +504,11 @@ export default function ListingDetailScreen() {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   centerContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -539,17 +573,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    backgroundColor: BrandColors.primary,
   },
   headerIconButton: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: 'rgba(250, 246, 239, 0.14)',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(250, 246, 239, 0.22)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -559,8 +591,8 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 17,
-    fontWeight: '700',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.onPrimary,
   },
   scrollView: {
     flex: 1,
@@ -617,7 +649,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 12,
     left: 12,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.primary,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
@@ -625,15 +657,15 @@ const styles = StyleSheet.create({
   ownBadgeText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   contentBody: {
     padding: 18,
   },
   title: {
     fontSize: 21,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
     lineHeight: 28,
   },
   badgesRow: {
@@ -642,29 +674,29 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   typeBadge: {
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.primary,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
   typeBadgeRent: {
-    backgroundColor: '#0F4C81',
+    backgroundColor: BrandColors.accent,
   },
   typeBadgeText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '800',
+    fontFamily: BrandFonts.semibold,
   },
   ownTag: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: BrandColors.primarySoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
   ownTagText: {
-    color: '#4F46E5',
+    color: BrandColors.primary,
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   priceBlock: {
     marginTop: 14,
@@ -672,8 +704,8 @@ const styles = StyleSheet.create({
   },
   priceValue: {
     fontSize: 24,
-    fontWeight: '800',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   priceFree: {
     color: '#059669',
@@ -690,10 +722,10 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   specsCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     paddingHorizontal: 14,
     marginBottom: 18,
   },
@@ -711,36 +743,36 @@ const styles = StyleSheet.create({
   },
   specLabel: {
     fontSize: 13,
-    color: '#64748B',
-    fontWeight: '600',
+    color: BrandColors.textMuted,
+    fontFamily: BrandFonts.medium,
   },
   specValue: {
     fontSize: 13.5,
-    color: '#0F172A',
-    fontWeight: '700',
+    color: BrandColors.text,
+    fontFamily: BrandFonts.semibold,
     flexShrink: 1,
     textAlign: 'right',
   },
   specDivider: {
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: BrandColors.borderSubtle,
   },
   section: {
     marginBottom: 18,
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#334155',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
     marginBottom: 8,
   },
   ownerCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     padding: 14,
     gap: 12,
   },
@@ -748,7 +780,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: BrandColors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -759,20 +791,20 @@ const styles = StyleSheet.create({
   },
   ownerAvatarText: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#4F46E5',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   ownerInfo: {
     flex: 1,
   },
   ownerName: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
   },
   ownerSub: {
     fontSize: 12.5,
-    color: '#64748B',
+    color: BrandColors.textMuted,
     marginTop: 2,
   },
   verifiedRow: {
@@ -787,15 +819,15 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
   descriptionCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BrandColors.border,
     padding: 14,
   },
   descriptionText: {
     fontSize: 14,
-    color: '#334155',
+    color: BrandColors.text,
     lineHeight: 21,
   },
   bottomBar: {
@@ -803,9 +835,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: BrandColors.border,
     paddingHorizontal: 16,
     paddingTop: 12,
   },
@@ -817,7 +849,7 @@ const styles = StyleSheet.create({
     flex: 2,
     height: 48,
     borderRadius: 13,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -826,7 +858,7 @@ const styles = StyleSheet.create({
   editActionBtnText: {
     color: '#FFFFFF',
     fontSize: 14.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   deleteActionBtn: {
     flex: 1,
@@ -843,12 +875,12 @@ const styles = StyleSheet.create({
   deleteActionBtnText: {
     color: '#DC2626',
     fontSize: 14.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   contactBtn: {
     height: 48,
     borderRadius: 13,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -857,6 +889,6 @@ const styles = StyleSheet.create({
   contactBtnText: {
     color: '#FFFFFF',
     fontSize: 14.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
 });

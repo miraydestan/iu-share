@@ -12,6 +12,13 @@ public interface IUserService
         UpdateUserProfileRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<UserProfileDto> UploadCurrentUserAvatarAsync(
+        IFormFile file,
+        CancellationToken cancellationToken = default);
+
+    Task<UserProfileDto> DeleteCurrentUserAvatarAsync(
+        CancellationToken cancellationToken = default);
+
     Task<PublicUserProfileDto> GetPublicProfileAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

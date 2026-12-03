@@ -5,13 +5,16 @@ using IUShare.API.DTOs.Auth;
 using IUShare.API.DTOs.Common;
 using IUShare.API.DTOs.Listings;
 using IUShare.API.DTOs.Messaging;
+using IUShare.API.DTOs.Users;
 using IUShare.API.Hubs;
 using IUShare.API.Models.Enums;
 using IUShare.API.Services.Interfaces;
+using IUShare.API.Validators;
 using IUShare.Tests.Infrastructure;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IUShare.Tests;
@@ -418,6 +421,203 @@ public sealed class RealtimeMessagingAndMediaTests(PostgresTestFixture fixture)
         Assert.Null(await storage.OpenReadAsync("..\\appsettings.json"));
         Assert.Null(await storage.OpenReadAsync("/etc/passwd"));
         Assert.Null(await storage.OpenReadAsync("listings/../../secrets.json"));
+    }
+
+    [Fact]
+    public async Task UserAvatarUpload_ValidatesReplacesCleansUpOldFileAndBlocksCrossUserSpoofing()
+    {
+        var (userId, userToken) = await RegisterVerifyAndLoginAsync("avataruser");
+        var (_, otherToken) = await RegisterVerifyAndLoginAsync("avatarother");
+
+        using var userClient = fixture.CreateAuthenticatedClient(userToken);
+        using var otherClient = fixture.CreateAuthenticatedClient(otherToken);
+        using var anonClient = fixture.CreateClient();
+
+        // 1. Unauthenticated upload rejected -> 401
+        using var unauthForm = CreateFileForm("file", "unauth.png", "image/png", ValidPngBytes);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.PostAsync("/api/users/me/avatar", unauthForm)).StatusCode);
+
+        // 2. Valid PNG avatar upload succeeds -> 200 and serves image with nosniff
+        using var pngForm = CreateFileForm("file", "avatar.png", "image/png", ValidPngBytes);
+        var upload1Resp = await userClient.PostAsync("/api/users/me/avatar", pngForm);
+        Assert.Equal(HttpStatusCode.OK, upload1Resp.StatusCode);
+        var profile1 = (await upload1Resp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.NotNull(profile1.AvatarUrl);
+        Assert.StartsWith($"/api/media/avatars/{userId:D}/", profile1.AvatarUrl, StringComparison.Ordinal);
+
+        var fetch1 = await anonClient.GetAsync(profile1.AvatarUrl);
+        Assert.Equal(HttpStatusCode.OK, fetch1.StatusCode);
+        Assert.Equal("image/png", fetch1.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", fetch1.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal(ValidPngBytes, await fetch1.Content.ReadAsByteArrayAsync());
+
+        // 3. Updating non-avatar profile fields preserves own managed avatar URL
+        var updateResp = await userClient.PutAsJsonAsync("/api/users/me", new UpdateUserProfileRequest(
+            "Updated Avatar User",
+            "İktisat Fakültesi",
+            "YBS",
+            "4. Sınıf",
+            profile1.AvatarUrl));
+        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+        var updatedProfile = (await updateResp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.Equal(profile1.AvatarUrl, updatedProfile.AvatarUrl);
+
+        // 4. Another user CANNOT bind victim's managed avatar URL via PUT /api/users/me -> 400
+        var spoofResp = await otherClient.PutAsJsonAsync("/api/users/me", new UpdateUserProfileRequest(
+            "Attacker User",
+            null,
+            null,
+            null,
+            profile1.AvatarUrl));
+        Assert.Equal(HttpStatusCode.BadRequest, spoofResp.StatusCode);
+
+        // 5. Disguised non-image payload is rejected -> 400
+        using var badForm = CreateFileForm("file", "fake.jpg", "image/jpeg", "not-an-image"u8.ToArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await userClient.PostAsync("/api/users/me/avatar", badForm)).StatusCode);
+
+        // 6. Uploading a second valid JPEG replaces avatar and removes old file -> old URL returns 404
+        using var jpgForm = CreateFileForm("file", "avatar2.jpg", "image/jpeg", ValidJpegBytes);
+        var upload2Resp = await userClient.PostAsync("/api/users/me/avatar", jpgForm);
+        Assert.Equal(HttpStatusCode.OK, upload2Resp.StatusCode);
+        var profile2 = (await upload2Resp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.NotNull(profile2.AvatarUrl);
+        Assert.NotEqual(profile1.AvatarUrl, profile2.AvatarUrl);
+
+        var fetch2 = await anonClient.GetAsync(profile2.AvatarUrl);
+        Assert.Equal(HttpStatusCode.OK, fetch2.StatusCode);
+        Assert.Equal("image/jpeg", fetch2.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(ValidJpegBytes, await fetch2.Content.ReadAsByteArrayAsync());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await anonClient.GetAsync(profile1.AvatarUrl)).StatusCode);
+    }
+
+    [Fact]
+    public async Task UserAvatarDelete_ClearsDatabaseRemovesFileIdempotentlyAndIsolatesOtherUsers()
+    {
+        var (victimId, victimToken) = await RegisterVerifyAndLoginAsync("avatardelvictim");
+        var (otherId, otherToken) = await RegisterVerifyAndLoginAsync("avatardelother");
+
+        using var victimClient = fixture.CreateAuthenticatedClient(victimToken);
+        using var otherClient = fixture.CreateAuthenticatedClient(otherToken);
+        using var anonClient = fixture.CreateClient();
+
+        // 1. Unauthenticated DELETE rejected -> 401
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.DeleteAsync("/api/users/me/avatar")).StatusCode);
+
+        // 2. Victim uploads avatar and creates a listing + conversation so cross-screen projections can be verified
+        using var victimPng = CreateFileForm("file", "victim.png", "image/png", ValidPngBytes);
+        var victimUploadResp = await victimClient.PostAsync("/api/users/me/avatar", victimPng);
+        Assert.Equal(HttpStatusCode.OK, victimUploadResp.StatusCode);
+        var victimProfile = (await victimUploadResp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.NotNull(victimProfile.AvatarUrl);
+        Assert.Equal(HttpStatusCode.OK, (await anonClient.GetAsync(victimProfile.AvatarUrl)).StatusCode);
+
+        Assert.True(
+            MediaStoragePaths.TryExtractAvatarStorageKeyForUser(victimId, victimProfile.AvatarUrl, out var victimStorageKey));
+
+        var listing = (await (await victimClient.PostAsJsonAsync("/api/listings", new CreateListingRequest(
+            "Avatar Kaldırma Test İlanı",
+            "Temiz ders kitabı",
+            ListingCategory.LectureNotes,
+            ListingType.Sale,
+            ListingCondition.Used,
+            150m,
+            "TRY",
+            false,
+            null,
+            null,
+            null,
+            "Beyazıt")))
+            .Content.ReadFromJsonAsync<ListingDetailDto>(PostgresTestFixture.JsonOptions))!;
+
+        var convResp = await otherClient.PostAsJsonAsync(
+            "/api/conversations",
+            new CreateConversationRequest(listing.Id));
+        Assert.Equal(HttpStatusCode.Created, convResp.StatusCode);
+        var conv = (await convResp.Content.ReadFromJsonAsync<ConversationDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.Equal(victimProfile.AvatarUrl, conv.OtherParticipant.AvatarUrl);
+
+        // 3. Cross-user security checks:
+        //    a) No route exists to delete another user's avatar by ID -> 404 or 405
+        var crossUserRouteResp = await otherClient.DeleteAsync($"/api/users/{victimId:D}/avatar");
+        Assert.True(
+            crossUserRouteResp.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed,
+            $"Expected 404 or 405 for cross-user avatar route, got {crossUserRouteResp.StatusCode}");
+
+        //    b) Another user deleting their own avatar (when empty AND when populated) never touches victim's avatar
+        var otherEmptyDel = await otherClient.DeleteAsync("/api/users/me/avatar");
+        Assert.Equal(HttpStatusCode.OK, otherEmptyDel.StatusCode);
+
+        using var otherJpg = CreateFileForm("file", "other.jpg", "image/jpeg", ValidJpegBytes);
+        var otherUploadResp = await otherClient.PostAsync("/api/users/me/avatar", otherJpg);
+        Assert.Equal(HttpStatusCode.OK, otherUploadResp.StatusCode);
+        var otherProfile = (await otherUploadResp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.NotNull(otherProfile.AvatarUrl);
+
+        var otherDelResp = await otherClient.DeleteAsync("/api/users/me/avatar");
+        Assert.Equal(HttpStatusCode.OK, otherDelResp.StatusCode);
+        var otherAfterDel = (await otherDelResp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.Null(otherAfterDel.AvatarUrl);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonClient.GetAsync(otherProfile.AvatarUrl)).StatusCode);
+
+        // Victim's avatar must remain untouched in DB and on disk
+        Assert.Equal(HttpStatusCode.OK, (await anonClient.GetAsync(victimProfile.AvatarUrl)).StatusCode);
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            var victimRow = await db.Users.AsNoTracking().SingleAsync(u => u.Id == victimId);
+            Assert.Equal(victimProfile.AvatarUrl, victimRow.AvatarUrl);
+            var otherRow = await db.Users.AsNoTracking().SingleAsync(u => u.Id == otherId);
+            Assert.Null(otherRow.AvatarUrl);
+        });
+
+        // 4. Victim removes own avatar -> DB cleared, file deleted, public/listing/conversation views show null
+        var victimDelResp = await victimClient.DeleteAsync("/api/users/me/avatar");
+        Assert.Equal(HttpStatusCode.OK, victimDelResp.StatusCode);
+        var victimAfterDel = (await victimDelResp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.Null(victimAfterDel.AvatarUrl);
+
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            var victimRow = await db.Users.AsNoTracking().SingleAsync(u => u.Id == victimId);
+            Assert.Null(victimRow.AvatarUrl);
+        });
+
+        // Old avatar endpoint returns 404 and file no longer exists in storage
+        Assert.Equal(HttpStatusCode.NotFound, (await anonClient.GetAsync(victimProfile.AvatarUrl)).StatusCode);
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var storage = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
+            Assert.Null(await storage.OpenReadAsync(victimStorageKey));
+        }
+
+        // Public profile, listing detail, and conversation views all reflect cleared AvatarUrl
+        var publicProfile = (await anonClient.GetFromJsonAsync<PublicUserProfileDto>(
+            $"/api/users/{victimId:D}", PostgresTestFixture.JsonOptions))!;
+        Assert.Null(publicProfile.AvatarUrl);
+
+        var listingDetail = (await anonClient.GetFromJsonAsync<ListingDetailDto>(
+            $"/api/listings/{listing.Id:D}", PostgresTestFixture.JsonOptions))!;
+        Assert.Null(listingDetail.Owner.AvatarUrl);
+
+        var convPage = (await otherClient.GetFromJsonAsync<PagedResponse<ConversationDto>>(
+            "/api/conversations?page=1&pageSize=20", PostgresTestFixture.JsonOptions))!;
+        var updatedConv = Assert.Single(convPage.Items, c => c.Id == conv.Id);
+        Assert.Null(updatedConv.OtherParticipant.AvatarUrl);
+
+        // 5. Idempotent second delete succeeds cleanly with null AvatarUrl
+        var secondDelResp = await victimClient.DeleteAsync("/api/users/me/avatar");
+        Assert.Equal(HttpStatusCode.OK, secondDelResp.StatusCode);
+        var victimSecondDel = (await secondDelResp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.Null(victimSecondDel.AvatarUrl);
+
+        // 6. Re-uploading a new avatar after deletion works cleanly
+        using var victimReupload = CreateFileForm("file", "victim-new.jpg", "image/jpeg", ValidJpegBytes);
+        var reuploadResp = await victimClient.PostAsync("/api/users/me/avatar", victimReupload);
+        Assert.Equal(HttpStatusCode.OK, reuploadResp.StatusCode);
+        var reuploadedProfile = (await reuploadResp.Content.ReadFromJsonAsync<UserProfileDto>(PostgresTestFixture.JsonOptions))!;
+        Assert.NotNull(reuploadedProfile.AvatarUrl);
+        Assert.NotEqual(victimProfile.AvatarUrl, reuploadedProfile.AvatarUrl);
+        Assert.Equal(HttpStatusCode.OK, (await anonClient.GetAsync(reuploadedProfile.AvatarUrl)).StatusCode);
     }
 
     private static MultipartFormDataContent CreateFileForm(

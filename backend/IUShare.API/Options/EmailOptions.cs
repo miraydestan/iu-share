@@ -21,7 +21,7 @@ public sealed class EmailOptions
 
     public string FromAddress { get; set; } = "noreply@iushare.local";
 
-    public string FromName { get; set; } = "IUShare";
+    public string FromName { get; set; } = "Vefalaş";
 
     public string? SmtpHost { get; set; }
 

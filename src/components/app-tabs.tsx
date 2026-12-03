@@ -3,6 +3,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useMessaging } from '@/context/messaging-context';
 
 type TabRouteName = 'home' | 'borrow-requests' | 'messages' | 'profile';
@@ -56,7 +57,7 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
             <AppIcon
               name="home"
               size={20}
-              color={activeRouteName === 'home' ? '#091526' : '#64748B'}
+              color={activeRouteName === 'home' ? BrandColors.primary : BrandColors.textMuted}
             />
           </View>
           <Text
@@ -85,7 +86,9 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
             <AppIcon
               name="handshake"
               size={20}
-              color={activeRouteName === 'borrow-requests' ? '#091526' : '#64748B'}
+              color={
+                activeRouteName === 'borrow-requests' ? BrandColors.primary : BrandColors.textMuted
+              }
             />
           </View>
           <Text
@@ -127,7 +130,7 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
             <AppIcon
               name="chat"
               size={20}
-              color={activeRouteName === 'messages' ? '#091526' : '#64748B'}
+              color={activeRouteName === 'messages' ? BrandColors.primary : BrandColors.textMuted}
             />
             {totalUnreadCount > 0 && (
               <View style={styles.navUnreadBadge}>
@@ -163,7 +166,7 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
             <AppIcon
               name="user"
               size={20}
-              color={activeRouteName === 'profile' ? '#091526' : '#64748B'}
+              color={activeRouteName === 'profile' ? BrandColors.primary : BrandColors.textMuted}
             />
           </View>
           <Text
@@ -186,10 +189,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    shadowColor: '#000000',
+    borderTopColor: BrandColors.border,
+    shadowColor: BrandColors.primary,
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -248,19 +251,19 @@ const styles = StyleSheet.create({
   },
   navLabel: {
     fontSize: 10,
-    fontWeight: '500',
-    color: '#64748B',
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.textMuted,
     marginTop: 2,
   },
   navLabelActive: {
-    color: '#091526',
-    fontWeight: '700',
+    color: BrandColors.primary,
+    fontFamily: BrandFonts.semibold,
   },
   navActiveDot: {
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#091526',
+    backgroundColor: BrandColors.accent,
     marginTop: 2,
   },
   navCenterItem: {
@@ -273,12 +276,12 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0A2540',
+    shadowColor: BrandColors.accent,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.32,
     shadowRadius: 6,
     elevation: 5,
     borderWidth: 2.5,
@@ -286,8 +289,8 @@ const styles = StyleSheet.create({
   },
   navCenterLabel: {
     fontSize: 10,
-    fontWeight: '700',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
     marginTop: 2,
   },
 });

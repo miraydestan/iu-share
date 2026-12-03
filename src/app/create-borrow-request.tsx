@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { getErrorMessage } from '@/services/api-error';
 import {
   COMMON_CAMPUSES,
@@ -92,7 +93,7 @@ export default function CreateBorrowRequestScreen() {
 
       Alert.alert(
         'Ödünç Talebiniz Yayınlandı',
-        'Talebiniz başarıyla veritabanına kaydedildi.',
+        'İlanınız başarıyla yayınlandı!',
         [
           {
             text: 'Talebi Gör',
@@ -113,11 +114,11 @@ export default function CreateBorrowRequestScreen() {
 
   return (
     <View style={styles.screenContainer}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
         <TouchableOpacity style={styles.backButton} onPress={handleBack} disabled={isSubmitting}>
-          <AppIcon name="arrow.left" size={18} color="#0A2540" />
+          <AppIcon name="arrow.left" size={18} color={BrandColors.onPrimary} />
         </TouchableOpacity>
         <View style={styles.headerTitles}>
           <Text style={styles.headerTitle}>Ödünç Talebi Oluştur</Text>
@@ -240,7 +241,7 @@ export default function CreateBorrowRequestScreen() {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   flexOne: {
     flex: 1,
@@ -250,18 +251,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    backgroundColor: BrandColors.primary,
     gap: 12,
   },
   backButton: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: 'rgba(250, 246, 239, 0.14)',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(250, 246, 239, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -270,12 +269,13 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 19,
-    fontWeight: '800',
-    color: '#0A2540',
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.onPrimary,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#64748B',
+    fontFamily: BrandFonts.medium,
+    color: '#D4DFEC',
     marginTop: 1,
   },
   scrollContent: {
@@ -329,12 +329,12 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   chipSelected: {
-    backgroundColor: '#0A2540',
-    borderColor: '#0A2540',
+    backgroundColor: BrandColors.primary,
+    borderColor: BrandColors.primary,
   },
   chipText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: BrandFonts.medium,
     color: '#334155',
   },
   chipTextSelected: {
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     marginTop: 22,
     height: 52,
     borderRadius: 14,
-    backgroundColor: '#0A2540',
+    backgroundColor: BrandColors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -354,6 +354,6 @@ const styles = StyleSheet.create({
   submitBtnText: {
     color: '#FFFFFF',
     fontSize: 15.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
 });

@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useFavorites } from '@/context/favorites-context';
 import { getErrorMessage } from '@/services/api-error';
 import {
@@ -48,7 +49,6 @@ export default function BorrowRequestsScreen() {
 
   const [items, setItems] = useState<ListingSummaryDto[]>([]);
   const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -94,7 +94,6 @@ export default function BorrowRequestsScreen() {
 
         setItems((prev) => (mode === 'append' ? [...prev, ...res.items] : res.items));
         setPage(res.page);
-        setTotalCount(res.totalCount);
         setHasNextPage(res.hasNextPage);
       } catch (err) {
         setErrorMessage(getErrorMessage(err, 'Ödünç talepleri yüklenemedi.'));
@@ -131,14 +130,11 @@ export default function BorrowRequestsScreen() {
 
   return (
     <View style={styles.screenContainer}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
         <View style={styles.headerTextGroup}>
           <Text style={styles.headerTitle}>Ödünç Talepleri</Text>
-          <Text style={styles.headerSubtitle}>
-            Kampüsteki öğrencilerin kısa süreli ödünç eşya ilanları ({totalCount})
-          </Text>
         </View>
         <TouchableOpacity
           style={styles.createButton}
@@ -443,14 +439,12 @@ export default function BorrowRequestsScreen() {
 const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: BrandColors.background,
   },
   header: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: BrandColors.primary,
     paddingHorizontal: 18,
     paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -461,19 +455,14 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 21,
-    fontWeight: '800',
-    color: '#0A2540',
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.onPrimary,
   },
   createButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0A2540',
-    paddingHorizontal: 12,
+    backgroundColor: BrandColors.accent,
+    paddingHorizontal: 13,
     paddingVertical: 9,
     borderRadius: 11,
     gap: 5,
@@ -481,7 +470,7 @@ const styles = StyleSheet.create({
   createButtonText: {
     color: '#FFFFFF',
     fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: BrandFonts.semibold,
   },
   scrollView: {
     flex: 1,
