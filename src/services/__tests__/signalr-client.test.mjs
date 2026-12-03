@@ -262,3 +262,36 @@ test('High #4.5: isJwtExpiredOrNearExpiry accurately detects expired, near-expir
   assert.equal(isJwtExpiredOrNearExpiry(makeJwt(nowSec + 120), nowMs), false);
   assert.equal(isJwtExpiredOrNearExpiry('not-a-jwt', nowMs), false);
 });
+
+test('ConversationDeleted event forwards payload to registered listeners and supports unsubscribe', async () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const validToken = makeJwt(nowSec + 600);
+  const createdConnections = [];
+
+  const client = new SignalRChatClient({
+    getHubUrl: () => 'http://localhost:5177/hubs/chat',
+    getAccessToken: async () => validToken,
+    refreshSession: async () => validToken,
+    createConnection: (_url, factory) => {
+      const conn = new FakeHubConnection(factory, {});
+      createdConnections.push(conn);
+      return conn;
+    },
+  });
+
+  const received = [];
+  const unsub = client.onConversationDeleted((payload) => {
+    received.push(payload);
+  });
+
+  await client.start();
+  const handler = createdConnections[0].handlers.get('ConversationDeleted');
+  assert.equal(typeof handler, 'function');
+
+  handler({ conversationId: 'conv-42', deletedByUserId: 'user-1' });
+  assert.deepEqual(received, [{ conversationId: 'conv-42', deletedByUserId: 'user-1' }]);
+
+  unsub();
+  handler({ conversationId: 'conv-99', deletedByUserId: 'user-1' });
+  assert.equal(received.length, 1);
+});

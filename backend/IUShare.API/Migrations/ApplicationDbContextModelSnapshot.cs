@@ -254,6 +254,14 @@ namespace IUShare.API.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("listing_owner_id");
 
+                    b.Property<DateTime?>("OwnerDeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("owner_deleted_at_utc");
+
+                    b.Property<DateTime?>("ParticipantDeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("participant_deleted_at_utc");
+
                     b.Property<Guid>("ParticipantUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("participant_user_id");

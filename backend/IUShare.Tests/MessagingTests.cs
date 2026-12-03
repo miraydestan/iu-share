@@ -133,4 +133,77 @@ public sealed class MessagingTests(PostgresTestFixture fixture)
         Assert.True(notif.Title.Length <= 160);
         Assert.EndsWith("...", notif.Title);
     }
+
+    [Fact]
+    public async Task DeleteConversation_HidesOnlyForCallerPreservesOtherUserAndRestoresOnReopenOrNewMessage()
+    {
+        var owner = await fixture.SeedUserAsync("Delete Conv Owner");
+        var buyer = await fixture.SeedUserAsync("Delete Conv Buyer");
+        var outsider = await fixture.SeedUserAsync("Delete Conv Outsider");
+
+        using var anonClient = fixture.CreateClient();
+        using var ownerClient = fixture.CreateClient(owner.Id);
+        using var buyerClient = fixture.CreateClient(buyer.Id);
+        using var outsiderClient = fixture.CreateClient(outsider.Id);
+
+        var listing = (await (await ownerClient.PostAsJsonAsync("/api/listings", new CreateListingRequest(
+            "Mikro İktisat Kitabı", "Temiz baskı", ListingCategory.BooksAndResources, ListingType.Sale,
+            ListingCondition.Used, 180m, "TRY", false, null, null, null, "Beyazıt")))
+            .Content.ReadFromJsonAsync<ListingDetailDto>(PostgresTestFixture.JsonOptions))!;
+
+        var conv = (await (await buyerClient.PostAsJsonAsync("/api/conversations", new CreateConversationRequest(listing.Id)))
+            .Content.ReadFromJsonAsync<ConversationDto>(PostgresTestFixture.JsonOptions))!;
+
+        var msg1 = (await (await ownerClient.PostAsJsonAsync(
+            $"/api/conversations/{conv.Id}/messages",
+            new SendMessageRequest("Kitap hâlâ müsait, yarın teslim edebilirim.")))
+            .Content.ReadFromJsonAsync<MessageDto>(PostgresTestFixture.JsonOptions))!;
+
+        // Auth & participant checks
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.DeleteAsync($"/api/conversations/{conv.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.DeleteAsync($"/api/conversations/{conv.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await buyerClient.DeleteAsync($"/api/conversations/{Guid.NewGuid()}")).StatusCode);
+
+        // Buyer has 1 unread message before deleting conversation
+        var buyerUnreadBefore = await buyerClient.GetFromJsonAsync<UnreadCountDto>("/api/conversations/unread-count", PostgresTestFixture.JsonOptions);
+        Assert.Equal(1, buyerUnreadBefore!.UnreadCount);
+
+        // Buyer deletes conversation -> 204 (and idempotent second call -> 204)
+        Assert.Equal(HttpStatusCode.NoContent, (await buyerClient.DeleteAsync($"/api/conversations/{conv.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await buyerClient.DeleteAsync($"/api/conversations/{conv.Id}")).StatusCode);
+
+        // Removed from buyer's conversation list & unread count drops to 0
+        var buyerListAfterDelete = await buyerClient.GetFromJsonAsync<PagedResponse<ConversationDto>>("/api/conversations", PostgresTestFixture.JsonOptions);
+        Assert.Empty(buyerListAfterDelete!.Items);
+
+        var buyerUnreadAfterDelete = await buyerClient.GetFromJsonAsync<UnreadCountDto>("/api/conversations/unread-count", PostgresTestFixture.JsonOptions);
+        Assert.Equal(0, buyerUnreadAfterDelete!.UnreadCount);
+
+        // Owner's conversation list and messages remain completely unaffected
+        var ownerList = await ownerClient.GetFromJsonAsync<PagedResponse<ConversationDto>>("/api/conversations", PostgresTestFixture.JsonOptions);
+        Assert.Single(ownerList!.Items, c => c.Id == conv.Id);
+
+        var ownerMessages = await ownerClient.GetFromJsonAsync<PagedResponse<MessageDto>>($"/api/conversations/{conv.Id}/messages", PostgresTestFixture.JsonOptions);
+        Assert.Single(ownerMessages!.Items, m => m.Id == msg1.Id);
+
+        // Re-opening via POST /api/conversations restores conversation in buyer's list with messages intact
+        var reopenResp = await buyerClient.PostAsJsonAsync("/api/conversations", new CreateConversationRequest(listing.Id));
+        Assert.Equal(HttpStatusCode.OK, reopenResp.StatusCode);
+
+        var buyerListAfterReopen = await buyerClient.GetFromJsonAsync<PagedResponse<ConversationDto>>("/api/conversations", PostgresTestFixture.JsonOptions);
+        Assert.Single(buyerListAfterReopen!.Items, c => c.Id == conv.Id);
+
+        // Delete again for buyer, then owner sends a new message -> automatically restores conversation for buyer
+        Assert.Equal(HttpStatusCode.NoContent, (await buyerClient.DeleteAsync($"/api/conversations/{conv.Id}")).StatusCode);
+        Assert.Empty((await buyerClient.GetFromJsonAsync<PagedResponse<ConversationDto>>("/api/conversations", PostgresTestFixture.JsonOptions))!.Items);
+
+        var msg2Resp = await ownerClient.PostAsJsonAsync(
+            $"/api/conversations/{conv.Id}/messages",
+            new SendMessageRequest("Fiyatta indirim de yapabilirim."));
+        Assert.Equal(HttpStatusCode.Created, msg2Resp.StatusCode);
+
+        var buyerListAfterNewMsg = await buyerClient.GetFromJsonAsync<PagedResponse<ConversationDto>>("/api/conversations", PostgresTestFixture.JsonOptions);
+        var restoredConv = Assert.Single(buyerListAfterNewMsg!.Items, c => c.Id == conv.Id);
+        Assert.Equal("Fiyatta indirim de yapabilirim.", restoredConv.LastMessagePreview);
+    }
 }

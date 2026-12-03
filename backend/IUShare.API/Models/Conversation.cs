@@ -12,6 +12,10 @@ public class Conversation
 
     public DateTime? LastMessageAtUtc { get; set; }
 
+    public DateTime? OwnerDeletedAtUtc { get; set; }
+
+    public DateTime? ParticipantDeletedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }

@@ -75,6 +75,22 @@ public sealed class ConversationsController(IMessagingService messagingService) 
     }
 
     /// <summary>
+    /// Removes (hides) a conversation from the authenticated participant's conversation list without affecting the other participant.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteConversation(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await messagingService.DeleteConversationAsync(id, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
     /// Gets paginated non-deleted messages for a conversation (participants only).
     /// </summary>
     [HttpGet("{id:guid}/messages")]

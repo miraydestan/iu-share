@@ -6,6 +6,7 @@ import {
 } from '@microsoft/signalr';
 
 import type {
+  ConversationDeletedEventDto,
   ConversationUpdatedEventDto,
   MessageDeletedEventDto,
   MessageDeliveredEventDto,
@@ -149,6 +150,7 @@ export class SignalRChatClient {
   private readonly messageDeliveredListeners = new Set<Listener<MessageDeliveredEventDto>>();
   private readonly messageDeletedListeners = new Set<Listener<MessageDeletedEventDto>>();
   private readonly conversationUpdatedListeners = new Set<Listener<ConversationUpdatedEventDto>>();
+  private readonly conversationDeletedListeners = new Set<Listener<ConversationDeletedEventDto>>();
   private readonly stateListeners = new Set<Listener<SignalRConnectionState>>();
   private readonly reconnectedListeners = new Set<VoidListener>();
 
@@ -187,6 +189,11 @@ export class SignalRChatClient {
   public onConversationUpdated(listener: Listener<ConversationUpdatedEventDto>): () => void {
     this.conversationUpdatedListeners.add(listener);
     return () => this.conversationUpdatedListeners.delete(listener);
+  }
+
+  public onConversationDeleted(listener: Listener<ConversationDeletedEventDto>): () => void {
+    this.conversationDeletedListeners.add(listener);
+    return () => this.conversationDeletedListeners.delete(listener);
   }
 
   public onConnectionStateChanged(listener: Listener<SignalRConnectionState>): () => void {
@@ -489,6 +496,13 @@ export class SignalRChatClient {
     conn.on('ConversationUpdated', (payload: ConversationUpdatedEventDto) => {
       if (!this.isEpochActive(epoch) || this.connection !== conn) return;
       for (const listener of this.conversationUpdatedListeners) {
+        listener(payload);
+      }
+    });
+
+    conn.on('ConversationDeleted', (payload: ConversationDeletedEventDto) => {
+      if (!this.isEpochActive(epoch) || this.connection !== conn) return;
+      for (const listener of this.conversationDeletedListeners) {
         listener(payload);
       }
     });

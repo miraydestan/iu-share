@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -45,8 +45,10 @@ export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
   const {
     favorites,
+    favoriteIds,
     isLoading,
     error,
+    isFavorite,
     isToggling,
     refreshFavorites,
     toggleFavorite,
@@ -55,6 +57,10 @@ export default function FavoritesScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
   const [lightboxImages, setLightboxImages] = useState<LightboxImageItem[]>([]);
+
+  useEffect(() => {
+    void refreshFavorites({ silent: true });
+  }, [refreshFavorites]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -130,7 +136,7 @@ export default function FavoritesScreen() {
     ) : (
       <View style={styles.emptyStateContainer}>
         <View style={styles.emptyHeartCircle}>
-          <AppIcon name="heart" size={30} color="#94A3B8" />
+          <AppIcon name="heart" size={30} color={BrandColors.accent} />
         </View>
         <Text style={styles.emptyStateTitle}>Henüz favori ilanınız yok.</Text>
         <Text style={styles.emptyStateSubtext}>
@@ -148,6 +154,7 @@ export default function FavoritesScreen() {
 
   const renderFavoriteCard = ({ item }: { item: FavoriteItemDto }) => {
     const { listing } = item;
+    const fav = isFavorite(item.listingId);
     const toggling = isToggling(item.listingId);
     const categoryLabel = getCategoryLabel(listing.category);
     const categoryIcon = getCategoryIcon(listing.category);
@@ -307,11 +314,16 @@ export default function FavoritesScreen() {
               onPress={() => void handleRemoveFavorite(item.listingId)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityRole="button"
-              accessibilityLabel="Favorilerden Çıkar">
+              accessibilityState={{ selected: fav, busy: toggling }}
+              accessibilityLabel={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
               {toggling ? (
-                <ActivityIndicator size="small" color="#EF4444" />
+                <ActivityIndicator size="small" color={BrandColors.accent} />
               ) : (
-                <AppIcon name="heart.fill" size={15} color="#EF4444" />
+                <AppIcon
+                  name={fav ? 'heart.fill' : 'heart'}
+                  size={15}
+                  color={BrandColors.accent}
+                />
               )}
             </TouchableOpacity>
           </View>
@@ -350,6 +362,7 @@ export default function FavoritesScreen() {
       {/* Tek Sütunlu Yatay İlan Listesi */}
       <FlatList
         data={favorites}
+        extraData={favoriteIds}
         keyExtractor={(item) => item.id}
         renderItem={renderFavoriteCard}
         style={styles.list}
@@ -429,17 +442,17 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   countBadge: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: BrandColors.accentSoft,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: 'rgba(242, 153, 74, 0.35)',
   },
   countBadgeText: {
     fontSize: 11,
     fontFamily: BrandFonts.semibold,
-    color: '#DC2626',
+    color: BrandColors.accentText,
   },
   headerSubtitle: {
     fontSize: 12,

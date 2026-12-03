@@ -24,4 +24,9 @@ public interface IChatRealtimeNotifier
         IReadOnlyCollection<Guid> participantUserIds,
         MessageDeletedEventDto payload,
         CancellationToken cancellationToken = default);
+
+    Task NotifyConversationDeletedAsync(
+        Guid userId,
+        ConversationDeletedEventDto payload,
+        CancellationToken cancellationToken = default);
 }

@@ -101,6 +101,15 @@ export default function BorrowRequestDetailScreen() {
     }
   };
 
+  const handleToggleFavorite = async () => {
+    if (!request) return;
+    try {
+      await toggleFavorite(request.id);
+    } catch (err) {
+      Alert.alert('Favori Güncellenemedi', getErrorMessage(err));
+    }
+  };
+
   const handleDelete = () => {
     if (!request || isDeleting) return;
     Alert.alert(
@@ -172,10 +181,17 @@ export default function BorrowRequestDetailScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Ödünç Talebi</Text>
         <TouchableOpacity
-          style={styles.headerIconBtn}
+          style={[styles.headerIconBtn, fav && styles.headerIconBtnFav]}
           disabled={favBusy}
-          onPress={() => void toggleFavorite(request.id)}>
-          <AppIcon name={fav ? 'heart.fill' : 'heart'} size={18} color="#EF4444" />
+          onPress={() => void handleToggleFavorite()}
+          accessibilityRole="button"
+          accessibilityState={{ selected: fav, busy: favBusy }}
+          accessibilityLabel={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
+          <AppIcon
+            name={fav ? 'heart.fill' : 'heart'}
+            size={18}
+            color={BrandColors.accent}
+          />
         </TouchableOpacity>
       </View>
 
@@ -389,6 +405,10 @@ const styles = StyleSheet.create({
     borderColor: BrandColors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerIconBtnFav: {
+    backgroundColor: BrandColors.accentSoft,
+    borderColor: 'rgba(242, 153, 74, 0.45)',
   },
   headerTitle: {
     fontSize: 17,

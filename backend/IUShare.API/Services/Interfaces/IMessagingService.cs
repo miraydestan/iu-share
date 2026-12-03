@@ -22,6 +22,10 @@ public interface IMessagingService
         Guid conversationId,
         CancellationToken cancellationToken = default);
 
+    Task DeleteConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken = default);
+
     Task<PagedResponse<MessageDto>> GetMessagesAsync(
         Guid conversationId,
         MessageHistoryQuery query,

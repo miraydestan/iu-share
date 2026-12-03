@@ -38,6 +38,14 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
             .HasColumnName("last_message_at_utc")
             .HasColumnType("timestamp with time zone");
 
+        builder.Property(c => c.OwnerDeletedAtUtc)
+            .HasColumnName("owner_deleted_at_utc")
+            .HasColumnType("timestamp with time zone");
+
+        builder.Property(c => c.ParticipantDeletedAtUtc)
+            .HasColumnName("participant_deleted_at_utc")
+            .HasColumnType("timestamp with time zone");
+
         builder.Property(c => c.CreatedAtUtc)
             .HasColumnName("created_at_utc")
             .HasColumnType("timestamp with time zone")

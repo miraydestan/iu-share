@@ -275,11 +275,14 @@ export default function BorrowRequestsScreen() {
                     <TouchableOpacity
                       disabled={toggling}
                       onPress={() => void handleToggleFavorite(item.id)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: fav, busy: toggling }}
+                      accessibilityLabel={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
                       <AppIcon
                         name={fav ? 'heart.fill' : 'heart'}
                         size={17}
-                        color={fav ? '#EF4444' : '#94A3B8'}
+                        color={BrandColors.accent}
                       />
                     </TouchableOpacity>
                   </View>

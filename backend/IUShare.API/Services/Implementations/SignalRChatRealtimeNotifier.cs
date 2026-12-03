@@ -120,6 +120,30 @@ public sealed class SignalRChatRealtimeNotifier(
         }
     }
 
+    public async Task NotifyConversationDeletedAsync(
+        Guid userId,
+        ConversationDeletedEventDto payload,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            await hubContext.Clients.User(userId.ToString())
+                .SendAsync(ChatHub.ConversationDeletedEvent, payload, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Failed to broadcast SignalR ConversationDeleted event for conversation {ConversationId}.",
+                payload.ConversationId);
+        }
+    }
+
     private static List<string> ResolveDistinctUserIds(IReadOnlyCollection<Guid> userIds) =>
         userIds
             .Where(id => id != Guid.Empty)

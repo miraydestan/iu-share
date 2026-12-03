@@ -443,3 +443,8 @@ export interface ConversationUpdatedEventDto {
   lastMessagePreview: string | null;
   triggeredByUserId: string;
 }
+
+export interface ConversationDeletedEventDto {
+  conversationId: string;
+  deletedByUserId: string;
+}

@@ -64,7 +64,14 @@ function formatShortListingDate(isoDate?: string | null): string | null {
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { isFavorite, isToggling, toggleFavorite, totalCount: favoriteCount } = useFavorites();
+  const {
+    favoriteIds,
+    isFavorite,
+    isToggling,
+    refreshFavorites,
+    toggleFavorite,
+    totalCount: favoriteCount,
+  } = useFavorites();
 
   // Active filter/query state (strictly matching backend ListingFilterQuery)
   const [selectedType, setSelectedType] = useState<MarketplaceTab>('Sale');
@@ -285,11 +292,14 @@ export default function HomeScreen() {
             style={styles.headerIconButton}
             onPress={() => router.push('/favorites')}
             activeOpacity={0.7}
-            accessibilityLabel="Favorilerim">
+            accessibilityRole="button"
+            accessibilityLabel={
+              favoriteCount > 0 ? `Favorilerim (${favoriteCount} ilan)` : 'Favorilerim'
+            }>
             <AppIcon
               name={favoriteCount > 0 ? 'heart.fill' : 'heart'}
               size={18}
-              color={favoriteCount > 0 ? '#EF4444' : '#64748B'}
+              color={BrandColors.accent}
             />
             {favoriteCount > 0 && (
               <View style={styles.favoriteBadge}>
@@ -651,11 +661,12 @@ export default function HomeScreen() {
               onPress={() => void handleToggleFavorite(listing.id)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityRole="button"
+              accessibilityState={{ selected: fav, busy: toggling }}
               accessibilityLabel={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
               <AppIcon
                 name={fav ? 'heart.fill' : 'heart'}
                 size={15}
-                color={fav ? '#EF4444' : BrandColors.textMuted}
+                color={BrandColors.accent}
               />
             </TouchableOpacity>
           </View>
@@ -670,6 +681,7 @@ export default function HomeScreen() {
 
       <FlatList
         data={showListings ? items : []}
+        extraData={favoriteIds}
         keyExtractor={(item) => item.id}
         renderItem={renderListingCard}
         style={styles.list}
@@ -688,7 +700,10 @@ export default function HomeScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={() => void fetchListings(1, 'refresh')}
+            onRefresh={() => {
+              void fetchListings(1, 'refresh');
+              void refreshFavorites({ silent: true });
+            }}
             tintColor={BrandColors.primary}
             colors={[BrandColors.primary]}
           />

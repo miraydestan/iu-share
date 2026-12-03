@@ -116,3 +116,7 @@ public sealed record ConversationUpdatedEventDto(
     DateTime? LastMessageAtUtc,
     string? LastMessagePreview,
     Guid TriggeredByUserId);
+
+public sealed record ConversationDeletedEventDto(
+    Guid ConversationId,
+    Guid DeletedByUserId);

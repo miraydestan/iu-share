@@ -19,6 +19,7 @@ public sealed class ChatHub(
     public const string MessageDeliveredEvent = "MessageDelivered";
     public const string MessageDeletedEvent = "MessageDeleted";
     public const string ConversationUpdatedEvent = "ConversationUpdated";
+    public const string ConversationDeletedEvent = "ConversationDeleted";
 
     public static string GetConversationGroupName(Guid conversationId) => $"conversation:{conversationId:N}";
 

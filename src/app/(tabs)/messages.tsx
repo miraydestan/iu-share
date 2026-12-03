@@ -5,7 +5,9 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
   Platform,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -19,6 +21,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { resolveMediaUrl } from '@/config/api';
 import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useMessaging } from '@/context/messaging-context';
+import { getErrorMessage } from '@/services/api-error';
 import {
   formatListingPrice,
   getInitials,
@@ -64,11 +67,15 @@ export default function MessagesScreen() {
     conversationsError,
     connectionState,
     refreshConversations,
+    deleteConversation,
+    isDeletingConversation,
     ensureRealtimeConnected,
   } = useMessaging();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ConversationDto | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase('tr-TR');
 
@@ -104,6 +111,30 @@ export default function MessagesScreen() {
     });
   };
 
+  const isDeletingTarget = deleteTarget ? isDeletingConversation(deleteTarget.id) : false;
+
+  const handleConversationLongPress = (conversation: ConversationDto) => {
+    setDeleteError(null);
+    setDeleteTarget(conversation);
+  };
+
+  const handleCloseDeleteModal = () => {
+    if (isDeletingTarget) return;
+    setDeleteTarget(null);
+    setDeleteError(null);
+  };
+
+  const handleConfirmDeleteConversation = async () => {
+    if (!deleteTarget || isDeletingTarget) return;
+    setDeleteError(null);
+    try {
+      await deleteConversation(deleteTarget.id);
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteError(getErrorMessage(err, 'Sohbet silinirken bir sorun oluştu.'));
+    }
+  };
+
   const renderConversationItem = ({ item }: { item: ConversationDto }) => {
     const hasUnread = item.unreadCount > 0;
     const initials = getInitials(item.otherParticipant.fullName);
@@ -132,7 +163,10 @@ export default function MessagesScreen() {
         style={[styles.conversationCard, hasUnread && styles.conversationCardUnread]}
         activeOpacity={0.78}
         onPress={() => handleOpenChat(item.id)}
-        accessibilityLabel={`${item.otherParticipant.fullName} ile sohbet`}>
+        onLongPress={() => handleConversationLongPress(item)}
+        delayLongPress={320}
+        accessibilityLabel={`${item.otherParticipant.fullName} ile sohbet`}
+        accessibilityHint="Sohbeti açmak için dokunun, silmek için basılı tutun">
         {/* Sol Avatar */}
         <View style={styles.avatarContainer}>
           {avatarUri ? (
@@ -361,6 +395,78 @@ export default function MessagesScreen() {
         }
         showsVerticalScrollIndicator={false}
       />
+
+      {/* Sohbet Silme Onay Penceresi */}
+      <Modal
+        visible={deleteTarget !== null}
+        animationType="fade"
+        transparent
+        statusBarTranslucent
+        onRequestClose={handleCloseDeleteModal}>
+        <Pressable style={styles.deleteModalBackdrop} onPress={handleCloseDeleteModal}>
+          <Pressable
+            style={styles.deleteModalCard}
+            onPress={() => {
+              // Keep taps inside dialog from closing backdrop.
+            }}>
+            <View style={styles.deleteModalIconCircle}>
+              <AppIcon name="trash" size={22} color={BrandColors.danger} />
+            </View>
+
+            <Text style={styles.deleteModalTitle}>Bu sohbeti silmek istediğine emin misin?</Text>
+
+            {deleteTarget && (
+              <View style={styles.deleteTargetSummary}>
+                <Text style={styles.deleteTargetName} numberOfLines={1}>
+                  {deleteTarget.otherParticipant.fullName}
+                </Text>
+                <Text style={styles.deleteTargetListing} numberOfLines={1}>
+                  {deleteTarget.listing.title}
+                </Text>
+              </View>
+            )}
+
+            <Text style={styles.deleteModalDescription}>
+              Sohbet kendi sohbet listenden kaldırılır. Karşı tarafın mesajları ve sohbeti etkilenmez.
+            </Text>
+
+            {deleteError && (
+              <View style={styles.deleteErrorBanner}>
+                <Text style={styles.deleteErrorText}>{deleteError}</Text>
+              </View>
+            )}
+
+            <View style={styles.deleteModalActions}>
+              <TouchableOpacity
+                style={styles.deleteCancelButton}
+                activeOpacity={0.78}
+                disabled={isDeletingTarget}
+                onPress={handleCloseDeleteModal}
+                accessibilityRole="button"
+                accessibilityLabel="Vazgeç">
+                <Text style={styles.deleteCancelButtonText}>Vazgeç</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.deleteConfirmButton,
+                  isDeletingTarget && styles.deleteConfirmButtonDisabled,
+                ]}
+                activeOpacity={0.85}
+                disabled={isDeletingTarget}
+                onPress={() => void handleConfirmDeleteConversation()}
+                accessibilityRole="button"
+                accessibilityLabel="Sohbeti Sil">
+                {isDeletingTarget ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.deleteConfirmButtonText}>Sohbeti Sil</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -704,5 +810,130 @@ const styles = StyleSheet.create({
     color: '#0A2540',
     fontSize: 13,
     fontWeight: '600',
+  },
+  deleteModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  deleteModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    backgroundColor: BrandColors.surface,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: BrandColors.border,
+    paddingHorizontal: 22,
+    paddingTop: 24,
+    paddingBottom: 20,
+    alignItems: 'center',
+    shadowColor: BrandColors.primary,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  deleteModalIconCircle: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: BrandColors.dangerSoft,
+    borderWidth: 1,
+    borderColor: BrandColors.dangerBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  deleteModalTitle: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+    textAlign: 'center',
+  },
+  deleteTargetSummary: {
+    width: '100%',
+    backgroundColor: BrandColors.background,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: BrandColors.borderSubtle,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginTop: 12,
+    alignItems: 'center',
+    gap: 2,
+  },
+  deleteTargetName: {
+    fontSize: 13.5,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+  },
+  deleteTargetListing: {
+    fontSize: 12,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.textMuted,
+  },
+  deleteModalDescription: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.textMuted,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  deleteErrorBanner: {
+    width: '100%',
+    backgroundColor: BrandColors.dangerSoft,
+    borderWidth: 1,
+    borderColor: BrandColors.dangerBorder,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 12,
+  },
+  deleteErrorText: {
+    fontSize: 12,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.danger,
+    textAlign: 'center',
+  },
+  deleteModalActions: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 10,
+    marginTop: 20,
+  },
+  deleteCancelButton: {
+    flex: 1,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: BrandColors.background,
+    borderWidth: 1,
+    borderColor: BrandColors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deleteCancelButtonText: {
+    fontSize: 14,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.primary,
+  },
+  deleteConfirmButton: {
+    flex: 1,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: BrandColors.danger,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deleteConfirmButtonDisabled: {
+    opacity: 0.7,
+  },
+  deleteConfirmButtonText: {
+    fontSize: 14,
+    fontFamily: BrandFonts.semibold,
+    color: '#FFFFFF',
   },
 });

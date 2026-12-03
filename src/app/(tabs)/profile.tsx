@@ -399,7 +399,11 @@ export default function ProfileScreen() {
               onPress={() => router.push('/favorites')}
               accessibilityLabel="Favorilerim">
               <View style={styles.statIconCircleAccent}>
-                <AppIcon name="heart" size={18} color={BrandColors.accent} />
+                <AppIcon
+                  name={favoriteCount > 0 ? 'heart.fill' : 'heart'}
+                  size={18}
+                  color={BrandColors.accent}
+                />
               </View>
               <Text style={styles.statNumber}>{favoriteCount}</Text>
               <Text style={styles.statLabel}>Favorilerim</Text>
@@ -525,7 +529,11 @@ export default function ProfileScreen() {
               activeOpacity={0.7}
               onPress={() => router.push('/favorites')}>
               <View style={styles.menuIconContainerAccent}>
-                <AppIcon name="heart" size={17} color={BrandColors.accent} />
+                <AppIcon
+                  name={favoriteCount > 0 ? 'heart.fill' : 'heart'}
+                  size={17}
+                  color={BrandColors.accent}
+                />
               </View>
               <View style={styles.menuTextContainer}>
                 <Text style={styles.menuTitle}>Favorilerim</Text>

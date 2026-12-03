@@ -12,7 +12,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import { useAuth } from '@/context/auth-context';
 import { apiClient } from '@/services/api-client';
-import { getErrorMessage } from '@/services/api-error';
+import { ApiError, getErrorMessage } from '@/services/api-error';
 import { messagingService } from '@/services/messaging-service';
 import {
   signalRClient,
@@ -29,6 +29,8 @@ interface MessagingContextValue {
   refreshConversations: () => Promise<void>;
   refreshUnreadCount: () => Promise<void>;
   openConversationForListing: (listingId: string) => Promise<ConversationDto>;
+  deleteConversation: (conversationId: string) => Promise<void>;
+  isDeletingConversation: (conversationId: string) => boolean;
   markConversationRead: (conversationId: string) => Promise<void>;
   setActiveConversationId: (conversationId: string | null) => void;
   ensureRealtimeConnected: () => Promise<void>;
@@ -53,8 +55,12 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
   const [conversationsError, setConversationsError] = useState<string | null>(null);
   const [connectionState, setConnectionState] = useState<SignalRConnectionState>('disconnected');
+  const [deletingConversationIds, setDeletingConversationIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   const activeConversationIdRef = useRef<string | null>(null);
+  const deletingIdsRef = useRef<Set<string>>(new Set());
 
   const refreshUnreadCount = useCallback(async () => {
     if (!isAuthenticated) {
@@ -113,6 +119,7 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       // Synchronously stop SignalR immediately on logout or session clear so no stale socket
       // or in-flight reconnect can outlive the user session.
       activeConversationIdRef.current = null;
+      deletingIdsRef.current.clear();
       void signalRClient.stop();
 
       void Promise.resolve().then(() => {
@@ -121,6 +128,7 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
         setTotalUnreadCount(0);
         setConversationsError(null);
         setConnectionState('disconnected');
+        setDeletingConversationIds(new Set());
       });
 
       return () => {
@@ -205,6 +213,18 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       void refreshUnreadCount();
     });
 
+    const unsubConversationDeleted = signalRClient.onConversationDeleted((evt) => {
+      if (cancelled) return;
+      if (evt.deletedByUserId === userId) {
+        if (activeConversationIdRef.current === evt.conversationId) {
+          activeConversationIdRef.current = null;
+        }
+        void signalRClient.leaveConversation(evt.conversationId);
+        setConversations((prev) => prev.filter((c) => c.id !== evt.conversationId));
+        void refreshUnreadCount();
+      }
+    });
+
     const unsubReconnected = signalRClient.onReconnected(() => {
       if (!cancelled) {
         void refreshConversations();
@@ -242,6 +262,7 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       unsubMessage();
       unsubRead();
       unsubDeleted();
+      unsubConversationDeleted();
       unsubReconnected();
       unsubTokensRefreshed();
       unsubSessionExpired();
@@ -259,6 +280,53 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       return conversation;
     },
     []
+  );
+
+  const isDeletingConversation = useCallback(
+    (conversationId: string) => deletingConversationIds.has(conversationId),
+    [deletingConversationIds]
+  );
+
+  const deleteConversation = useCallback(
+    async (conversationId: string): Promise<void> => {
+      if (!isAuthenticated) {
+        throw new ApiError({
+          message: 'Sohbeti silmek için oturum açmanız gerekiyor.',
+          status: 401,
+          code: 'UNAUTHORIZED',
+        });
+      }
+
+      if (deletingIdsRef.current.has(conversationId)) {
+        return;
+      }
+
+      deletingIdsRef.current.add(conversationId);
+      setDeletingConversationIds(new Set(deletingIdsRef.current));
+
+      try {
+        try {
+          await messagingService.deleteConversation(conversationId);
+        } catch (err) {
+          if (!(err instanceof ApiError && err.status === 404)) {
+            throw err;
+          }
+        }
+
+        if (activeConversationIdRef.current === conversationId) {
+          activeConversationIdRef.current = null;
+        }
+        void signalRClient.leaveConversation(conversationId);
+
+        setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+
+        await refreshUnreadCount();
+      } finally {
+        deletingIdsRef.current.delete(conversationId);
+        setDeletingConversationIds(new Set(deletingIdsRef.current));
+      }
+    },
+    [isAuthenticated, refreshUnreadCount]
   );
 
   const markConversationRead = useCallback(
@@ -292,6 +360,8 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       refreshConversations,
       refreshUnreadCount,
       openConversationForListing,
+      deleteConversation,
+      isDeletingConversation,
       markConversationRead,
       setActiveConversationId,
       ensureRealtimeConnected,
@@ -305,6 +375,8 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       refreshConversations,
       refreshUnreadCount,
       openConversationForListing,
+      deleteConversation,
+      isDeletingConversation,
       markConversationRead,
       setActiveConversationId,
       ensureRealtimeConnected,

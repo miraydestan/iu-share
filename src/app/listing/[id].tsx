@@ -247,11 +247,13 @@ export default function ListingDetailScreen() {
           onPress={() => void handleToggleFavorite()}
           disabled={favBusy}
           style={[styles.headerIconButton, fav && styles.headerIconButtonFav]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: fav, busy: favBusy }}
           accessibilityLabel={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
           <AppIcon
             name={fav ? 'heart.fill' : 'heart'}
             size={19}
-            color={fav ? '#EF4444' : BrandColors.onPrimary}
+            color={BrandColors.accent}
           />
         </TouchableOpacity>
       </View>
@@ -586,8 +588,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerIconButtonFav: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: BrandColors.accentSoft,
+    borderColor: 'rgba(242, 153, 74, 0.45)',
   },
   headerTitle: {
     fontSize: 17,

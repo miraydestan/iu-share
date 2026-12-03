@@ -29,6 +29,10 @@ export const messagingService = {
     return apiClient.get<ConversationDto>(`/api/conversations/${conversationId}`);
   },
 
+  deleteConversation(conversationId: string): Promise<void> {
+    return apiClient.delete<void>(`/api/conversations/${conversationId}`);
+  },
+
   getUnreadCount(): Promise<UnreadCountDto> {
     return apiClient.get<UnreadCountDto>('/api/conversations/unread-count');
   },

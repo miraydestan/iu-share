@@ -55,15 +55,20 @@ public sealed class MessagingService(
                 "You cannot start a conversation on your own listing.");
         }
 
-        var existingId = await dbContext.Conversations
-            .AsNoTracking()
-            .Where(c => c.ListingId == listing.Id && c.ParticipantUserId == currentUserId)
-            .Select(c => (Guid?)c.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+        var existingConversation = await dbContext.Conversations
+            .FirstOrDefaultAsync(
+                c => c.ListingId == listing.Id && c.ParticipantUserId == currentUserId,
+                cancellationToken);
 
-        if (existingId.HasValue)
+        if (existingConversation is not null)
         {
-            var existingDto = await LoadConversationDtoAsync(existingId.Value, currentUserId, cancellationToken);
+            if (existingConversation.ParticipantDeletedAtUtc.HasValue)
+            {
+                existingConversation.ParticipantDeletedAtUtc = null;
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var existingDto = await LoadConversationDtoAsync(existingConversation.Id, currentUserId, cancellationToken);
             return new CreateOrGetConversationResult(existingDto, Created: false);
         }
 
@@ -92,13 +97,18 @@ public sealed class MessagingService(
         {
             dbContext.Entry(conversation).State = EntityState.Detached;
 
-            var racedId = await dbContext.Conversations
-                .AsNoTracking()
-                .Where(c => c.ListingId == listing.Id && c.ParticipantUserId == currentUserId)
-                .Select(c => c.Id)
-                .FirstAsync(cancellationToken);
+            var racedConversation = await dbContext.Conversations
+                .FirstAsync(
+                    c => c.ListingId == listing.Id && c.ParticipantUserId == currentUserId,
+                    cancellationToken);
 
-            var racedDto = await LoadConversationDtoAsync(racedId, currentUserId, cancellationToken);
+            if (racedConversation.ParticipantDeletedAtUtc.HasValue)
+            {
+                racedConversation.ParticipantDeletedAtUtc = null;
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var racedDto = await LoadConversationDtoAsync(racedConversation.Id, currentUserId, cancellationToken);
             return new CreateOrGetConversationResult(racedDto, Created: false);
         }
     }
@@ -112,7 +122,9 @@ public sealed class MessagingService(
 
         var baseQuery = dbContext.Conversations
             .AsNoTracking()
-            .Where(c => c.ListingOwnerId == currentUserId || c.ParticipantUserId == currentUserId);
+            .Where(c =>
+                (c.ListingOwnerId == currentUserId && c.OwnerDeletedAtUtc == null) ||
+                (c.ParticipantUserId == currentUserId && c.ParticipantDeletedAtUtc == null));
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
 
@@ -136,6 +148,49 @@ public sealed class MessagingService(
         await EnsureParticipantAsync(conversationId, currentUserId, cancellationToken);
 
         return await LoadConversationDtoAsync(conversationId, currentUserId, cancellationToken);
+    }
+
+    public async Task DeleteConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+
+        var conversation = await dbContext.Conversations
+            .FirstOrDefaultAsync(c => c.Id == conversationId, cancellationToken)
+            ?? throw new NotFoundException("Conversation not found.");
+
+        if (conversation.ListingOwnerId != currentUserId && conversation.ParticipantUserId != currentUserId)
+        {
+            throw new ForbiddenException("You are not a participant in this conversation.");
+        }
+
+        var utcNow = DateTime.UtcNow;
+        var modified = false;
+
+        if (conversation.ListingOwnerId == currentUserId)
+        {
+            if (!conversation.OwnerDeletedAtUtc.HasValue)
+            {
+                conversation.OwnerDeletedAtUtc = utcNow;
+                modified = true;
+            }
+        }
+        else if (!conversation.ParticipantDeletedAtUtc.HasValue)
+        {
+            conversation.ParticipantDeletedAtUtc = utcNow;
+            modified = true;
+        }
+
+        if (modified)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        await realtimeNotifier.NotifyConversationDeletedAsync(
+            currentUserId,
+            new ConversationDeletedEventDto(conversationId, currentUserId),
+            cancellationToken);
     }
 
     public async Task<PagedResponse<MessageDto>> GetMessagesAsync(
@@ -240,6 +295,8 @@ public sealed class MessagingService(
 
             dbContext.Messages.Add(message);
             conversation.LastMessageAtUtc = utcNow;
+            conversation.OwnerDeletedAtUtc = null;
+            conversation.ParticipantDeletedAtUtc = null;
 
             dbContext.Notifications.Add(new Notification
             {
@@ -400,6 +457,8 @@ public sealed class MessagingService(
             dbContext.Messages.Add(message);
             dbContext.MessageAttachments.AddRange(attachments);
             conversation.LastMessageAtUtc = utcNow;
+            conversation.OwnerDeletedAtUtc = null;
+            conversation.ParticipantDeletedAtUtc = null;
 
             dbContext.Notifications.Add(new Notification
             {
@@ -611,8 +670,8 @@ public sealed class MessagingService(
                 m => !m.IsRead &&
                      !m.IsDeleted &&
                      m.SenderId != currentUserId &&
-                     (m.Conversation.ListingOwnerId == currentUserId ||
-                      m.Conversation.ParticipantUserId == currentUserId),
+                     ((m.Conversation.ListingOwnerId == currentUserId && m.Conversation.OwnerDeletedAtUtc == null) ||
+                      (m.Conversation.ParticipantUserId == currentUserId && m.Conversation.ParticipantDeletedAtUtc == null)),
                 cancellationToken);
 
         return new UnreadCountDto(count);
