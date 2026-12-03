@@ -26,6 +26,8 @@ public class ApplicationDbContext(
 
     public DbSet<Message> Messages => Set<Message>();
 
+    public DbSet<MessageAttachment> MessageAttachments => Set<MessageAttachment>();
+
     public DbSet<Notification> Notifications => Set<Notification>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

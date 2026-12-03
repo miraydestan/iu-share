@@ -24,6 +24,7 @@ public sealed class PostgresTestFixture : IAsyncLifetime
 
     private string _adminConnectionString = string.Empty;
     private string _testDatabaseName = string.Empty;
+    private string _testStorageRoot = string.Empty;
 
     public string TestConnectionString { get; private set; } = string.Empty;
 
@@ -71,6 +72,9 @@ public sealed class PostgresTestFixture : IAsyncLifetime
 
         try
         {
+            _testStorageRoot = Path.Combine(Path.GetTempPath(), $"iushare_storage_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_testStorageRoot);
+
             Factory = new IUShareWebApplicationFactory(
                 TestConnectionString,
                 "Testing",
@@ -80,7 +84,8 @@ public sealed class PostgresTestFixture : IAsyncLifetime
                     ["AuthSecurity:RegisterRateLimitPermits"] = "1000",
                     ["AuthSecurity:LoginRateLimitPermits"] = "1000",
                     ["AuthSecurity:OtpRateLimitPermits"] = "1000",
-                    ["AuthSecurity:RefreshRateLimitPermits"] = "1000"
+                    ["AuthSecurity:RefreshRateLimitPermits"] = "1000",
+                    ["Storage:LocalRootPath"] = _testStorageRoot
                 },
                 fakeEmailSender: EmailSender);
 
@@ -104,6 +109,19 @@ public sealed class PostgresTestFixture : IAsyncLifetime
         {
             await Factory.DisposeAsync();
             Factory = null!;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_testStorageRoot) && Directory.Exists(_testStorageRoot))
+        {
+            try
+            {
+                Directory.Delete(_testStorageRoot, recursive: true);
+            }
+            catch
+            {
+                // Ignore temp storage cleanup contention.
+            }
+            _testStorageRoot = string.Empty;
         }
 
         NpgsqlConnection.ClearAllPools();

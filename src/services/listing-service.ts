@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/api-client';
+import { appendPickedImageToFormData, type PickedImageFile } from '@/utils/media-picker';
 import type {
   AddListingImageRequest,
   CreateListingRequest,
@@ -63,6 +64,25 @@ export const listingService = {
 
   addImage(listingId: string, payload: AddListingImageRequest): Promise<ListingImageDto> {
     return apiClient.post<ListingImageDto>(`/api/listings/${listingId}/images`, payload);
+  },
+
+  uploadImage(
+    listingId: string,
+    image: PickedImageFile,
+    options?: { isPrimary?: boolean; displayOrder?: number }
+  ): Promise<ListingImageDto> {
+    const formData = new FormData();
+    appendPickedImageToFormData(formData, 'file', image);
+    if (options?.isPrimary !== undefined) {
+      formData.append('isPrimary', String(options.isPrimary));
+    }
+    if (options?.displayOrder !== undefined) {
+      formData.append('displayOrder', String(options.displayOrder));
+    }
+    return apiClient.postFormData<ListingImageDto>(
+      `/api/listings/${listingId}/images/upload`,
+      formData
+    );
   },
 
   updateImageOrder(

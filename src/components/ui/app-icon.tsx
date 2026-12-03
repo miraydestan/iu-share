@@ -50,7 +50,10 @@ export type AppIconName =
   | 'logout'
   | 'sliders'
   | 'edit'
-  | 'trash';
+  | 'trash'
+  | 'photo'
+  | 'star'
+  | 'star.fill';
 
 interface IconConfig {
   ios: SFSymbol;
@@ -94,6 +97,9 @@ const ICON_MAPPING: Record<AppIconName, IconConfig> = {
   sliders: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
   edit: { ios: 'pencil', android: 'edit', web: 'edit' },
   trash: { ios: 'trash', android: 'delete', web: 'delete' },
+  photo: { ios: 'photo', android: 'image', web: 'image' },
+  star: { ios: 'star', android: 'star_border', web: 'star_border' },
+  'star.fill': { ios: 'star.fill', android: 'star', web: 'star' },
 };
 
 interface AppIconProps {

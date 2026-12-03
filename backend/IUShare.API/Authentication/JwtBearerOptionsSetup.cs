@@ -68,6 +68,23 @@ public sealed class JwtBearerOptionsSetup(
 
         options.Events = new JwtBearerEvents
         {
+            OnMessageReceived = context =>
+            {
+                // SignalR WebSocket/SSE clients pass the JWT via access_token on the hub endpoint
+                // when Authorization headers are unavailable in browser/WebSocket upgrade requests.
+                if (string.IsNullOrEmpty(context.Token) &&
+                    !context.Request.Headers.ContainsKey("Authorization") &&
+                    context.HttpContext.Request.Path.StartsWithSegments(Hubs.ChatHub.HubRoute))
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    if (!string.IsNullOrWhiteSpace(accessToken))
+                    {
+                        context.Token = accessToken;
+                    }
+                }
+
+                return Task.CompletedTask;
+            },
             OnTokenValidated = async context =>
             {
                 var subValue =

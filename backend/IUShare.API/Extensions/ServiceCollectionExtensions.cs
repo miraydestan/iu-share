@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -31,6 +32,9 @@ public static class ServiceCollectionExtensions
     public const string AuthLoginRateLimitPolicy = "auth-login";
     public const string AuthOtpRateLimitPolicy = "auth-otp";
     public const string AuthRefreshRateLimitPolicy = "auth-refresh";
+    public const string MessagingSendRateLimitPolicy = "messaging-send";
+    public const string MediaUploadRateLimitPolicy = "media-upload";
+    public const string CorsPolicyName = "IUShareCors";
     public const string KnownProxiesConfigKey = "ReverseProxy:KnownProxies";
 
     private static readonly JsonSerializerOptions ProblemJsonOptions = new(JsonSerializerDefaults.Web);
@@ -171,7 +175,80 @@ public static class ServiceCollectionExtensions
                         AutoReplenishment = true
                     });
             });
+
+            options.AddPolicy(MessagingSendRateLimitPolicy, httpContext =>
+            {
+                var partitionKey = ResolveRateLimitPartitionKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    $"messaging-send:{partitionKey}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 60,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(MediaUploadRateLimitPolicy, httpContext =>
+            {
+                var partitionKey = ResolveRateLimitPartitionKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    $"media-upload:{partitionKey}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 30,
+                        Window = TimeSpan.FromMinutes(5),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
         });
+
+        var configuredOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        services.AddCors(options =>
+        {
+            options.AddPolicy(CorsPolicyName, policy =>
+            {
+                var normalizedOrigins = configuredOrigins
+                    .Where(o => !string.IsNullOrWhiteSpace(o))
+                    .Select(o => o.Trim().TrimEnd('/'))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                if (normalizedOrigins.Length > 0)
+                {
+                    policy
+                        .WithOrigins(normalizedOrigins)
+                        .AllowAnyHeader()
+                        .AllowAnyMethod()
+                        .AllowCredentials();
+                }
+                else
+                {
+                    policy
+                        .WithOrigins("http://localhost:8081", "http://localhost:19006")
+                        .AllowAnyHeader()
+                        .AllowAnyMethod()
+                        .AllowCredentials();
+                }
+            });
+        });
+
+        services
+            .AddSignalR(options =>
+            {
+                options.MaximumReceiveMessageSize = 64 * 1024;
+                options.EnableDetailedErrors = false;
+                options.AddFilter<SignalRPrincipalHubFilter>();
+            })
+            .AddJsonProtocol(options =>
+            {
+                options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+            });
+
+        services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
+        services.AddScoped<SignalRInvocationPrincipalAccessor>();
 
         services
             .AddControllers()
@@ -333,6 +410,20 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<StorageOptions>, StorageOptionsValidator>());
+        services.AddOptions<StorageOptions>()
+            .BindConfiguration(StorageOptions.SectionName)
+            .ValidateOnStart();
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SignalRRateLimitOptions>, SignalRRateLimitOptionsValidator>());
+        services.AddOptions<SignalRRateLimitOptions>()
+            .BindConfiguration(SignalRRateLimitOptions.SectionName)
+            .ValidateOnStart();
+
+        services.TryAddSingleton<ISignalRRateLimiter, SignalRRateLimiter>();
+        services.TryAddSingleton<IFileStorageService, LocalFileStorageService>();
+        services.TryAddScoped<IChatRealtimeNotifier, SignalRChatRealtimeNotifier>();
+
         services.AddScoped<ICurrentUserContext, JwtCurrentUserContext>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();

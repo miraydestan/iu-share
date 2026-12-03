@@ -98,3 +98,49 @@ export function getConnectionTroubleshootingHint(): string {
 
   return 'Sunucuya ulaşılamıyor. Backend sunucusunun 5177 portunda çalıştığını ve fiziksel cihazda LAN IP adresinin .env.local dosyasında tanımlı olduğunu kontrol edin.';
 }
+
+export function getSignalRHubUrl(): string {
+  return `${getApiConfig().baseUrl}/hubs/chat`;
+}
+
+export function resolveMediaUrl(urlOrPath?: string | null): string | null {
+  if (!urlOrPath) {
+    return null;
+  }
+
+  const trimmed = urlOrPath.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return `${getApiConfig().baseUrl}${normalizedPath}`;
+}
+
+export function isFirstPartyApiUrl(resolvedUrl: string): boolean {
+  const baseUrl = getApiConfig().baseUrl;
+  return resolvedUrl === baseUrl || resolvedUrl.startsWith(`${baseUrl}/`);
+}
+
+export function buildAuthorizedImageSource(
+  urlOrPath: string | null | undefined,
+  authToken: string | null | undefined
+): { uri: string; headers?: Record<string, string> } | null {
+  const resolved = resolveMediaUrl(urlOrPath);
+  if (!resolved) {
+    return null;
+  }
+
+  if (authToken && isFirstPartyApiUrl(resolved)) {
+    return {
+      uri: resolved,
+      headers: { Authorization: `Bearer ${authToken}` },
+    };
+  }
+
+  return { uri: resolved };
+}

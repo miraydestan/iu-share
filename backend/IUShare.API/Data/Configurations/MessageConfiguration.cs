@@ -12,7 +12,7 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         {
             table.HasCheckConstraint(
                 "ck_messages_content_not_blank",
-                "length(btrim(content)) > 0");
+                "length(btrim(content)) > 0 OR has_attachments = true");
             table.HasCheckConstraint(
                 "ck_messages_no_self_reply",
                 "reply_to_message_id IS NULL OR reply_to_message_id <> id");
@@ -36,10 +36,22 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(m => m.ReplyToMessageId)
             .HasColumnName("reply_to_message_id");
 
+        builder.Property(m => m.ClientMessageId)
+            .HasColumnName("client_message_id");
+
         builder.Property(m => m.Content)
             .HasColumnName("content")
             .HasMaxLength(2000)
             .IsRequired();
+
+        builder.Property(m => m.HasAttachments)
+            .HasColumnName("has_attachments")
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        builder.Property(m => m.DeliveredAtUtc)
+            .HasColumnName("delivered_at_utc")
+            .HasColumnType("timestamp with time zone");
 
         builder.Property(m => m.IsRead)
             .HasColumnName("is_read")
@@ -94,5 +106,10 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.HasIndex(m => m.ReplyToMessageId)
             .HasFilter("reply_to_message_id IS NOT NULL")
             .HasDatabaseName("ix_messages_reply_to_message_id");
+
+        builder.HasIndex(m => new { m.ConversationId, m.SenderId, m.ClientMessageId })
+            .IsUnique()
+            .HasFilter("client_message_id IS NOT NULL")
+            .HasDatabaseName("uq_messages_conversation_sender_client_id");
     }
 }

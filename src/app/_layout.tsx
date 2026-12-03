@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { FavoritesProvider } from '@/context/favorites-context';
+import { MessagingProvider } from '@/context/messaging-context';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -84,8 +85,10 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider>
         <FavoritesProvider>
-          <AnimatedSplashOverlay />
-          <RootNavigator />
+          <MessagingProvider>
+            <AnimatedSplashOverlay />
+            <RootNavigator />
+          </MessagingProvider>
         </FavoritesProvider>
       </AuthProvider>
     </ThemeProvider>

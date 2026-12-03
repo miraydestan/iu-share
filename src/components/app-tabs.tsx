@@ -3,10 +3,12 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { useMessaging } from '@/context/messaging-context';
 
 type TabRouteName = 'home' | 'borrow-requests' | 'messages' | 'profile';
 
 export default function AppTabs({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const { totalUnreadCount } = useMessaging();
   const activeRouteName = state.routes[state.index]?.name as TabRouteName | undefined;
 
   const handleTabPress = (routeName: TabRouteName) => {
@@ -109,7 +111,7 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
           <Text style={styles.navCenterLabel}>İlan Ver</Text>
         </TouchableOpacity>
 
-        {/* 4. Mesajlar (Phase 5 Placeholder) */}
+        {/* 4. Mesajlar */}
         <TouchableOpacity
           style={[styles.navItem, isWeb && styles.webPointer]}
           activeOpacity={0.7}
@@ -127,6 +129,13 @@ export default function AppTabs({ state, emitter, navigateToTab, insets }: Botto
               size={20}
               color={activeRouteName === 'messages' ? '#091526' : '#64748B'}
             />
+            {totalUnreadCount > 0 && (
+              <View style={styles.navUnreadBadge}>
+                <Text style={styles.navUnreadBadgeText}>
+                  {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+                </Text>
+              </View>
+            )}
           </View>
           <Text
             style={[
@@ -217,6 +226,25 @@ const styles = StyleSheet.create({
   },
   navIconWrapperActive: {
     transform: [{ scale: 1.08 }],
+  },
+  navUnreadBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  navUnreadBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
   navLabel: {
     fontSize: 10,

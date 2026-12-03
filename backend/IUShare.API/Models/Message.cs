@@ -10,7 +10,13 @@ public class Message
 
     public Guid? ReplyToMessageId { get; set; }
 
+    public Guid? ClientMessageId { get; set; }
+
     public string Content { get; set; } = string.Empty;
+
+    public bool HasAttachments { get; set; }
+
+    public DateTime? DeliveredAtUtc { get; set; }
 
     public bool IsRead { get; set; }
 
@@ -29,4 +35,6 @@ public class Message
     public Message? ReplyToMessage { get; set; }
 
     public ICollection<Message> Replies { get; set; } = new List<Message>();
+
+    public ICollection<MessageAttachment> Attachments { get; set; } = new List<MessageAttachment>();
 }

@@ -1,10 +1,10 @@
 using IUShare.API.DTOs.Listings;
+using Microsoft.AspNetCore.Http;
 
 namespace IUShare.API.Services.Interfaces;
 
 /// <summary>
-/// Manages listing image metadata records.
-/// Cloud/object storage binary upload integration will plug in ahead of AddImageAsync in a later phase.
+/// Manages listing images (both binary uploads via IFileStorageService and metadata records).
 /// </summary>
 public interface IListingImageService
 {
@@ -15,6 +15,13 @@ public interface IListingImageService
     Task<ListingImageDto> AddImageAsync(
         Guid listingId,
         AddListingImageRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ListingImageDto> UploadImageAsync(
+        Guid listingId,
+        IFormFile file,
+        bool isPrimary = false,
+        int? displayOrder = null,
         CancellationToken cancellationToken = default);
 
     Task<ListingImageDto> UpdateDisplayOrderAsync(

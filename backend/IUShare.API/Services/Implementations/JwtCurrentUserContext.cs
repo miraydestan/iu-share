@@ -18,14 +18,26 @@ namespace IUShare.API.Services.Implementations;
 public sealed class JwtCurrentUserContext(
     IHttpContextAccessor httpContextAccessor,
     ApplicationDbContext dbContext,
-    IOptions<AuthSecurityOptions> securityOptions) : ICurrentUserContext
+    IOptions<AuthSecurityOptions> securityOptions,
+    SignalRInvocationPrincipalAccessor? signalRPrincipalAccessor = null,
+    IOptions<JwtOptions>? jwtOptions = null,
+    TimeProvider? timeProvider = null) : ICurrentUserContext
 {
     public async Task<Guid> GetRequiredUserIdAsync(CancellationToken cancellationToken = default)
     {
-        var httpContext = httpContextAccessor.HttpContext
-            ?? throw new UnauthorizedException("No active HTTP request context is available.");
+        var httpContext = httpContextAccessor.HttpContext;
+        var isSignalRInvocation = signalRPrincipalAccessor?.Principal is not null;
 
-        var principal = httpContext.User;
+        if (isSignalRInvocation && signalRPrincipalAccessor!.ValidatedUserId is { } cachedSignalRUserId)
+        {
+            return cachedSignalRUserId;
+        }
+
+        var principal = isSignalRInvocation
+            ? signalRPrincipalAccessor!.Principal!
+            : httpContext?.User
+                ?? throw new UnauthorizedException("No active request or hub context is available.");
+
         if (principal.Identity?.IsAuthenticated != true)
         {
             throw new UnauthorizedException("Authentication is required.");
@@ -45,7 +57,17 @@ public sealed class JwtCurrentUserContext(
             DevIdentityAuthenticationHandler.SchemeName,
             StringComparison.Ordinal);
 
-        if (!isDevScheme &&
+        if (isSignalRInvocation && !isDevScheme)
+        {
+            ValidateTokenLifetime(principal);
+        }
+
+        // Only reuse the per-HTTP-request ValidatedAuthUser snapshot for non-SignalR HTTP requests.
+        // Persistent SignalR WebSocket connections keep the upgrade HttpContext alive across hub calls,
+        // so hub invocations must ALWAYS query live database state (IsActive, IsEmailVerified, TokenVersion).
+        if (!isSignalRInvocation &&
+            !isDevScheme &&
+            httpContext is not null &&
             httpContext.Items.TryGetValue(ValidatedAuthUser.HttpContextItemKey, out var validatedObj) &&
             validatedObj is ValidatedAuthUser validated &&
             validated.UserId == userId)
@@ -82,7 +104,16 @@ public sealed class JwtCurrentUserContext(
     public async Task<Guid?> GetOptionalUserIdAsync(CancellationToken cancellationToken = default)
     {
         var httpContext = httpContextAccessor.HttpContext;
-        var principal = httpContext?.User;
+        var isSignalRInvocation = signalRPrincipalAccessor?.Principal is not null;
+
+        if (isSignalRInvocation && signalRPrincipalAccessor!.ValidatedUserId is { } cachedSignalRUserId)
+        {
+            return cachedSignalRUserId;
+        }
+
+        var principal = isSignalRInvocation
+            ? signalRPrincipalAccessor!.Principal
+            : httpContext?.User;
         if (principal?.Identity?.IsAuthenticated != true)
         {
             return null;
@@ -102,8 +133,15 @@ public sealed class JwtCurrentUserContext(
             DevIdentityAuthenticationHandler.SchemeName,
             StringComparison.Ordinal);
 
-        if (!isDevScheme &&
-            httpContext!.Items.TryGetValue(ValidatedAuthUser.HttpContextItemKey, out var validatedObj) &&
+        if (isSignalRInvocation && !isDevScheme && !IsTokenLifetimeValid(principal))
+        {
+            return null;
+        }
+
+        if (!isSignalRInvocation &&
+            !isDevScheme &&
+            httpContext is not null &&
+            httpContext.Items.TryGetValue(ValidatedAuthUser.HttpContextItemKey, out var validatedObj) &&
             validatedObj is ValidatedAuthUser validated &&
             validated.UserId == userId)
         {
@@ -191,6 +229,45 @@ public sealed class JwtCurrentUserContext(
             }
 
             if (securityOptions.Value.RequireVerifiedEmailForLogin && !isEmailVerified)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void ValidateTokenLifetime(ClaimsPrincipal principal)
+    {
+        if (!IsTokenLifetimeValid(principal))
+        {
+            throw new UnauthorizedException("Access token has expired.");
+        }
+    }
+
+    private bool IsTokenLifetimeValid(ClaimsPrincipal principal)
+    {
+        var expClaim = principal.FindFirstValue(JwtRegisteredClaimNames.Exp);
+        if (!long.TryParse(expClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var expUnixSeconds))
+        {
+            return false;
+        }
+
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
+        var clockSkew = TimeSpan.FromSeconds(jwtOptions?.Value.ClockSkewSeconds ?? 30);
+
+        var expiresAt = DateTimeOffset.FromUnixTimeSeconds(expUnixSeconds);
+        if (now > expiresAt.Add(clockSkew))
+        {
+            return false;
+        }
+
+        var nbfClaim = principal.FindFirstValue(JwtRegisteredClaimNames.Nbf);
+        if (!string.IsNullOrWhiteSpace(nbfClaim) &&
+            long.TryParse(nbfClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var nbfUnixSeconds))
+        {
+            var notBefore = DateTimeOffset.FromUnixTimeSeconds(nbfUnixSeconds);
+            if (now < notBefore.Subtract(clockSkew))
             {
                 return false;
             }

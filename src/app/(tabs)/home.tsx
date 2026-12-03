@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { resolveMediaUrl } from '@/config/api';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
 import { getErrorMessage } from '@/services/api-error';
@@ -534,9 +535,9 @@ export default function HomeScreen() {
                           />
                         </TouchableOpacity>
 
-                        {listing.primaryImageUrl ? (
+                        {resolveMediaUrl(listing.primaryImageUrl) ? (
                           <Image
-                            source={{ uri: listing.primaryImageUrl }}
+                            source={{ uri: resolveMediaUrl(listing.primaryImageUrl)! }}
                             style={styles.cardImage}
                             contentFit="cover"
                           />

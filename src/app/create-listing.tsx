@@ -20,7 +20,6 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { getErrorMessage } from '@/services/api-error';
 import {
   COMMON_CAMPUSES,
-  isValidHttpUrl,
   LISTING_CATEGORIES,
   LISTING_CONDITION_LABELS,
   parseDurationDaysFromText,
@@ -35,8 +34,9 @@ import type {
   BackendRentalPeriod,
   CreateListingRequest,
 } from '@/types/api';
+import { pickImagesFromGallery, type PickedImageFile } from '@/utils/media-picker';
 
-const MAX_IMAGES = 5;
+const MAX_IMAGES = 8;
 
 export default function CreateListingScreen() {
   const insets = useSafeAreaInsets();
@@ -53,9 +53,10 @@ export default function CreateListingScreen() {
   const [customLocation, setCustomLocation] = useState('');
   const [description, setDescription] = useState('');
 
-  // HTTP/HTTPS image metadata URLs
-  const [imageUrlInput, setImageUrlInput] = useState('');
-  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  // Selected gallery photos + primary cover index
+  const [selectedPhotos, setSelectedPhotos] = useState<PickedImageFile[]>([]);
+  const [primaryPhotoIndex, setPrimaryPhotoIndex] = useState(0);
+  const [uploadProgressText, setUploadProgressText] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -69,34 +70,51 @@ export default function CreateListingScreen() {
     }
   };
 
-  const handleAddImageUrl = () => {
-    const trimmed = imageUrlInput.trim();
-    if (!trimmed) return;
+  const handlePickPhotos = async () => {
+    if (isSubmitting) return;
+    const remaining = MAX_IMAGES - selectedPhotos.length;
+    if (remaining <= 0) {
+      Alert.alert('Limit', `Bir ilana en fazla ${MAX_IMAGES} fotoğraf ekleyebilirsiniz.`);
+      return;
+    }
 
-    if (!isValidHttpUrl(trimmed)) {
+    const result = await pickImagesFromGallery({
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+    });
+
+    if (result.permissionDenied) {
       Alert.alert(
-        'Geçersiz Görsel URL',
-        'Yalnızca geçerli http:// veya https:// görsel bağlantıları eklenebilir.'
+        'Galeri İzni Gerekli',
+        'İlana fotoğraf eklemek için cihaz ayarlarından galeri izni vermeniz gerekiyor.'
       );
       return;
     }
 
-    if (imageUrls.length >= MAX_IMAGES) {
-      Alert.alert('Limit', `En fazla ${MAX_IMAGES} görsel URL'si ekleyebilirsiniz.`);
-      return;
+    if (result.rejectedReason) {
+      Alert.alert('Görsel Uyarısı', result.rejectedReason);
     }
 
-    if (imageUrls.includes(trimmed)) {
-      setImageUrlInput('');
-      return;
+    if (result.images.length > 0) {
+      setSelectedPhotos((prev) => {
+        const existingUris = new Set(prev.map((p) => p.uri));
+        const uniqueNew = result.images.filter((img) => !existingUris.has(img.uri));
+        return [...prev, ...uniqueNew].slice(0, MAX_IMAGES);
+      });
     }
-
-    setImageUrls((prev) => [...prev, trimmed]);
-    setImageUrlInput('');
   };
 
-  const handleRemoveImageUrl = (urlToRemove: string) => {
-    setImageUrls((prev) => prev.filter((u) => u !== urlToRemove));
+  const handleRemovePhoto = (indexToRemove: number) => {
+    setSelectedPhotos((prev) => {
+      const next = prev.filter((_, idx) => idx !== indexToRemove);
+      setPrimaryPhotoIndex((currentPrimary) => {
+        if (next.length === 0) return 0;
+        if (currentPrimary === indexToRemove) return 0;
+        if (currentPrimary > indexToRemove) return currentPrimary - 1;
+        return currentPrimary;
+      });
+      return next;
+    });
   };
 
   const handleSubmit = async () => {
@@ -212,16 +230,17 @@ export default function CreateListingScreen() {
     }
 
     setIsSubmitting(true);
+    setUploadProgressText(null);
     try {
       const created = await listingService.create(payload);
 
       let failedImageCount = 0;
-      for (let i = 0; i < imageUrls.length; i++) {
+      for (let i = 0; i < selectedPhotos.length; i++) {
+        setUploadProgressText(`Fotoğraflar yükleniyor (${i + 1}/${selectedPhotos.length})...`);
         try {
-          await listingService.addImage(created.id, {
-            imageUrl: imageUrls[i],
+          await listingService.uploadImage(created.id, selectedPhotos[i], {
+            isPrimary: i === primaryPhotoIndex,
             displayOrder: i,
-            isPrimary: i === 0,
           });
         } catch {
           failedImageCount += 1;
@@ -236,7 +255,7 @@ export default function CreateListingScreen() {
       Alert.alert(
         'İlan Yayınlandı',
         failedImageCount > 0
-          ? `İlanınız oluşturuldu, ancak ${failedImageCount} görsel bağlantısı eklenemedi.`
+          ? `İlanınız oluşturuldu, ancak ${failedImageCount} fotoğraf yüklenemedi. İlanı düzenle ekranından tekrar ekleyebilirsiniz.`
           : 'İlanınız başarıyla veritabanına kaydedildi ve yayına alındı.',
         [
           {
@@ -252,6 +271,7 @@ export default function CreateListingScreen() {
     } catch (err) {
       setErrorMessage(getErrorMessage(err, 'İlan oluşturulamadı.'));
     } finally {
+      setUploadProgressText(null);
       setIsSubmitting(false);
     }
   };
@@ -505,51 +525,74 @@ export default function CreateListingScreen() {
             editable={!isSubmitting}
           />
 
-          {/* 8. Görsel URL Metadata (HTTP/HTTPS) */}
-          <Text style={styles.label}>Görsel Bağlantıları (İsteğe Bağlı • HTTP/HTTPS URL)</Text>
-          <Text style={styles.helperHint}>
-            Not: Sunucu şu an yalnızca HTTP/HTTPS görsel URL metadata kaydını destekler. Cihazdan
-            dosya yükleme bulut depolama entegrasyonu ile sonraki aşamada eklenecektir.
+          {/* 8. İlan Fotoğrafları (Galeri Yükleme) */}
+          <Text style={styles.label}>
+            İlan Fotoğrafları (İsteğe Bağlı • En fazla {MAX_IMAGES} fotoğraf)
           </Text>
-          <View style={styles.urlAddRow}>
-            <TextInput
-              style={[styles.input, styles.urlInput]}
-              placeholder="https://example.com/foto.jpg"
-              placeholderTextColor="#94A3B8"
-              value={imageUrlInput}
-              onChangeText={setImageUrlInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!isSubmitting}
-            />
-            <TouchableOpacity
-              style={styles.urlAddBtn}
-              onPress={handleAddImageUrl}
-              disabled={isSubmitting}>
-              <Text style={styles.urlAddBtnText}>Ekle</Text>
-            </TouchableOpacity>
-          </View>
+          <Text style={styles.helperHint}>
+            JPG, PNG veya WebP formatında (en fazla 5 MB) fotoğraflar seçebilirsiniz. Yıldız
+            ikonuna dokunarak kapak görselini belirleyebilirsiniz.
+          </Text>
 
-          {imageUrls.length > 0 && (
+          <TouchableOpacity
+            style={styles.galleryPickerBtn}
+            activeOpacity={0.82}
+            onPress={() => void handlePickPhotos()}
+            disabled={isSubmitting || selectedPhotos.length >= MAX_IMAGES}>
+            <AppIcon name="photo" size={18} color="#0A2540" />
+            <Text style={styles.galleryPickerBtnText}>
+              {selectedPhotos.length > 0
+                ? `Galeriden Fotoğraf Ekle (${selectedPhotos.length}/${MAX_IMAGES})`
+                : 'Galeriden Fotoğraf Seç'}
+            </Text>
+          </TouchableOpacity>
+
+          {selectedPhotos.length > 0 && (
             <View style={styles.imagePreviewList}>
-              {imageUrls.map((url, idx) => (
-                <View key={url} style={styles.imagePreviewItem}>
-                  <Image source={{ uri: url }} style={styles.previewThumb} contentFit="cover" />
-                  <View style={styles.previewInfo}>
-                    <Text style={styles.previewTag}>
-                      {idx === 0 ? 'Kapak Görseli' : `Görsel ${idx + 1}`}
-                    </Text>
-                    <Text style={styles.previewUrl} numberOfLines={1}>
-                      {url}
-                    </Text>
+              {selectedPhotos.map((photo, idx) => {
+                const isPrimary = idx === primaryPhotoIndex;
+                return (
+                  <View key={photo.uri} style={styles.imagePreviewItem}>
+                    <Image
+                      source={{ uri: photo.uri }}
+                      style={styles.previewThumb}
+                      contentFit="cover"
+                    />
+                    <View style={styles.previewInfo}>
+                      <Text style={styles.previewTag}>
+                        {isPrimary ? 'Kapak Görseli' : `Görsel ${idx + 1}`}
+                      </Text>
+                      <Text style={styles.previewUrl} numberOfLines={1}>
+                        {photo.fileName}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.primaryStarBtn}
+                      onPress={() => setPrimaryPhotoIndex(idx)}
+                      disabled={isSubmitting}
+                      accessibilityLabel="Kapak görseli yap">
+                      <AppIcon
+                        name={isPrimary ? 'star.fill' : 'star'}
+                        size={17}
+                        color={isPrimary ? '#F59E0B' : '#94A3B8'}
+                      />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleRemovePhoto(idx)}
+                      disabled={isSubmitting}
+                      accessibilityLabel="Fotoğrafı kaldır">
+                      <AppIcon name="trash" size={16} color="#DC2626" />
+                    </TouchableOpacity>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => handleRemoveImageUrl(url)}
-                    disabled={isSubmitting}>
-                    <AppIcon name="trash" size={16} color="#DC2626" />
-                  </TouchableOpacity>
-                </View>
-              ))}
+                );
+              })}
+            </View>
+          )}
+
+          {uploadProgressText && (
+            <View style={styles.uploadProgressRow}>
+              <ActivityIndicator size="small" color="#0A2540" />
+              <Text style={styles.uploadProgressText}>{uploadProgressText}</Text>
             </View>
           )}
 
@@ -809,6 +852,40 @@ const styles = StyleSheet.create({
   previewUrl: {
     fontSize: 11.5,
     color: '#64748B',
+  },
+  galleryPickerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#0A2540',
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  galleryPickerBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0A2540',
+  },
+  primaryStarBtn: {
+    padding: 4,
+    marginRight: 4,
+  },
+  uploadProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  uploadProgressText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#0A2540',
   },
   submitBtn: {
     marginTop: 22,

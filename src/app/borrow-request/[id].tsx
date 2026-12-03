@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from '@/components/ui/app-icon';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
+import { useMessaging } from '@/context/messaging-context';
 import { getErrorMessage } from '@/services/api-error';
 import {
   formatTurkishDate,
@@ -33,11 +34,13 @@ export default function BorrowRequestDetailScreen() {
 
   const { user } = useAuth();
   const { isFavorite, isToggling, toggleFavorite } = useFavorites();
+  const { openConversationForListing } = useMessaging();
 
   const [request, setRequest] = useState<ListingDetailDto | null>(null);
   const [viewCount, setViewCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isStartingChat, setIsStartingChat] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const trackedRef = useRef<string | null>(null);
   const isDeletedRef = useRef(false);
@@ -276,14 +279,30 @@ export default function BorrowRequestDetailScreen() {
         ) : (
           <TouchableOpacity
             style={styles.contactBtn}
-            onPress={() =>
-              Alert.alert(
-                'Ödünç Yaşam Döngüsü ve Mesajlaşma (Phase 5)',
-                'Ödünç teklifi gönderme, teslim/iade takibi ve gerçek zamanlı mesajlaşma Phase 5 kapsamında eklenecektir.'
-              )
-            }>
-            <AppIcon name="handshake" size={17} color="#FFFFFF" />
-            <Text style={styles.contactBtnText}>Yardım Et / İletişime Geç (Yakında)</Text>
+            disabled={isStartingChat}
+            onPress={async () => {
+              if (isStartingChat) return;
+              setIsStartingChat(true);
+              try {
+                const conversation = await openConversationForListing(request.id);
+                router.push({
+                  pathname: '/chat/[id]',
+                  params: { id: conversation.id },
+                });
+              } catch (err) {
+                Alert.alert('Sohbet Başlatılamadı', getErrorMessage(err));
+              } finally {
+                setIsStartingChat(false);
+              }
+            }}>
+            {isStartingChat ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <>
+                <AppIcon name="chat" size={17} color="#FFFFFF" />
+                <Text style={styles.contactBtnText}>Yardım Et / Mesaj Gönder</Text>
+              </>
+            )}
           </TouchableOpacity>
         )}
       </View>
