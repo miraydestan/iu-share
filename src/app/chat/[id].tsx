@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,6 +16,9 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -33,6 +37,15 @@ import { messagingService } from '@/services/messaging-service';
 import { signalRClient } from '@/services/signalr-client';
 import { tokenStorage } from '@/services/token-storage';
 import type { ConversationDto, MessageDto } from '@/types/api';
+import {
+  CHAT_NEAR_BOTTOM_THRESHOLD,
+  computeBottomScrollOffset,
+  computePreservedOffsetAfterPrepend,
+  getReplyPreviewText,
+  isNearBottom,
+  shouldAutoScrollOnNewMessage,
+  sortMessagesChronologically,
+} from '@/utils/chat-scroll';
 import {
   generateClientMessageId,
   pickImagesFromGallery,
@@ -69,7 +82,7 @@ function mergeServerMessages(
     const remainingFailed = failedLocals.filter(
       (m) => !serverIds.has(m.id) && !(m.clientMessageId && serverClientIds.has(m.clientMessageId))
     );
-    return [...incoming, ...remainingFailed];
+    return [...sortMessagesChronologically(incoming), ...remainingFailed];
   }
 
   const byId = new Map<string, ChatDisplayMessage>();
@@ -93,9 +106,7 @@ function mergeServerMessages(
     byId.set(msg.id, msg);
   }
 
-  return Array.from(byId.values()).sort(
-    (a, b) => new Date(a.createdAtUtc).getTime() - new Date(b.createdAtUtc).getTime()
-  );
+  return sortMessagesChronologically(Array.from(byId.values()));
 }
 
 export default function ChatDetailScreen() {
@@ -114,10 +125,27 @@ export default function ChatDetailScreen() {
   const userId = user?.id ?? null;
 
   const flatListRef = useRef<FlatList<ChatDisplayMessage>>(null);
+  const textInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const isNearBottomRef = useRef(true);
+  const isUserDraggingRef = useRef(false);
+  const scrollOffsetYRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  const contentHeightRef = useRef(0);
+  const initialScrollStatusRef = useRef<'pending' | 'anchoring' | 'done'>('pending');
+  const pendingAutoScrollRef = useRef<{ animated: boolean } | null>(null);
+  const prependAnchorRef = useRef<{
+    previousOffsetY: number;
+    previousContentHeight: number;
+  } | null>(null);
+  const initialSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initialReadyFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [conversation, setConversation] = useState<ConversationDto | null>(null);
   const [messages, setMessages] = useState<ChatDisplayMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isListReady, setIsListReady] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
@@ -132,14 +160,272 @@ export default function ChatDetailScreen() {
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [viewerImageUri, setViewerImageUri] = useState<string | null>(null);
 
+  const clearScrollTimers = useCallback(() => {
+    if (initialSettleTimerRef.current) {
+      clearTimeout(initialSettleTimerRef.current);
+      initialSettleTimerRef.current = null;
+    }
+    if (initialReadyFallbackTimerRef.current) {
+      clearTimeout(initialReadyFallbackTimerRef.current);
+      initialReadyFallbackTimerRef.current = null;
+    }
+  }, []);
+
+  const scrollToBottom = useCallback((animated: boolean) => {
+    const list = flatListRef.current;
+    if (!list) return;
+
+    const contentHeight = contentHeightRef.current;
+    const viewportHeight = viewportHeightRef.current;
+
+    if (contentHeight > 0 && viewportHeight > 0) {
+      const targetOffset = computeBottomScrollOffset(contentHeight, viewportHeight);
+      scrollOffsetYRef.current = targetOffset;
+      list.scrollToOffset({ offset: targetOffset, animated });
+    } else {
+      list.scrollToEnd({ animated });
+    }
+  }, []);
+
+  const markListReadyAfterFrame = useCallback(() => {
+    if (initialReadyFallbackTimerRef.current) {
+      clearTimeout(initialReadyFallbackTimerRef.current);
+      initialReadyFallbackTimerRef.current = null;
+    }
+    requestAnimationFrame(() => {
+      setIsListReady(true);
+    });
+  }, []);
+
+  const anchorInitialBottom = useCallback(() => {
+    if (initialScrollStatusRef.current !== 'anchoring' || isUserDraggingRef.current) {
+      return;
+    }
+    const contentHeight = contentHeightRef.current;
+    const viewportHeight = viewportHeightRef.current;
+    if (contentHeight <= 0 || viewportHeight <= 0) {
+      return;
+    }
+
+    scrollToBottom(false);
+    isNearBottomRef.current = true;
+
+    requestAnimationFrame(() => {
+      if (initialScrollStatusRef.current === 'anchoring' && !isUserDraggingRef.current) {
+        scrollToBottom(false);
+        isNearBottomRef.current = true;
+      }
+      markListReadyAfterFrame();
+    });
+
+    if (initialSettleTimerRef.current) {
+      clearTimeout(initialSettleTimerRef.current);
+    }
+    initialSettleTimerRef.current = setTimeout(() => {
+      initialSettleTimerRef.current = null;
+      if (initialScrollStatusRef.current === 'anchoring') {
+        initialScrollStatusRef.current = 'done';
+      }
+    }, 360);
+  }, [markListReadyAfterFrame, scrollToBottom]);
+
+  const handleListLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const nextHeight = event.nativeEvent.layout.height;
+      const prevHeight = viewportHeightRef.current;
+      viewportHeightRef.current = nextHeight;
+
+      if (initialScrollStatusRef.current === 'anchoring') {
+        anchorInitialBottom();
+        return;
+      }
+
+      if (
+        prevHeight > 0 &&
+        nextHeight > 0 &&
+        nextHeight < prevHeight - 2 &&
+        isNearBottomRef.current &&
+        !isUserDraggingRef.current
+      ) {
+        requestAnimationFrame(() => {
+          if (isNearBottomRef.current && !isUserDraggingRef.current) {
+            scrollToBottom(false);
+          }
+        });
+      }
+    },
+    [anchorInitialBottom, scrollToBottom]
+  );
+
+  const handleListContentSizeChange = useCallback(
+    (_contentWidth: number, nextContentHeight: number) => {
+      const prevContentHeight = contentHeightRef.current;
+      contentHeightRef.current = nextContentHeight;
+
+      if (initialScrollStatusRef.current === 'anchoring') {
+        anchorInitialBottom();
+        return;
+      }
+
+      if (prependAnchorRef.current) {
+        const anchor = prependAnchorRef.current;
+        if (nextContentHeight > anchor.previousContentHeight) {
+          prependAnchorRef.current = null;
+          const preservedOffset = computePreservedOffsetAfterPrepend({
+            previousOffsetY: anchor.previousOffsetY,
+            previousContentHeight: anchor.previousContentHeight,
+            nextContentHeight,
+          });
+          scrollOffsetYRef.current = preservedOffset;
+          flatListRef.current?.scrollToOffset({
+            offset: preservedOffset,
+            animated: false,
+          });
+        }
+        return;
+      }
+
+      if (pendingAutoScrollRef.current) {
+        const { animated } = pendingAutoScrollRef.current;
+        pendingAutoScrollRef.current = null;
+        isNearBottomRef.current = true;
+        requestAnimationFrame(() => {
+          if (!isUserDraggingRef.current) {
+            scrollToBottom(animated);
+          }
+        });
+        return;
+      }
+
+      if (
+        isNearBottomRef.current &&
+        !isUserDraggingRef.current &&
+        nextContentHeight > prevContentHeight + 1 &&
+        viewportHeightRef.current > 0
+      ) {
+        requestAnimationFrame(() => {
+          if (isNearBottomRef.current && !isUserDraggingRef.current) {
+            scrollToBottom(false);
+          }
+        });
+      }
+    },
+    [anchorInitialBottom, scrollToBottom]
+  );
+
+  const updateBottomTrackingFromScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>, forceUpdate = false) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      scrollOffsetYRef.current = contentOffset.y;
+
+      const layoutHeightChanged =
+        viewportHeightRef.current > 0 &&
+        Math.abs(layoutMeasurement.height - viewportHeightRef.current) > 2;
+
+      if (contentSize.height > 0) {
+        contentHeightRef.current = contentSize.height;
+      }
+
+      if (initialScrollStatusRef.current === 'anchoring') {
+        return;
+      }
+
+      if (!forceUpdate && layoutHeightChanged && !isUserDraggingRef.current) {
+        return;
+      }
+
+      isNearBottomRef.current = isNearBottom(
+        {
+          contentOffsetY: contentOffset.y,
+          contentHeight: contentSize.height,
+          viewportHeight: layoutMeasurement.height,
+        },
+        CHAT_NEAR_BOTTOM_THRESHOLD
+      );
+    },
+    []
+  );
+
+  const handleListScrollBeginDrag = useCallback(() => {
+    isUserDraggingRef.current = true;
+    pendingAutoScrollRef.current = null;
+    if (initialScrollStatusRef.current === 'anchoring') {
+      initialScrollStatusRef.current = 'done';
+      if (initialSettleTimerRef.current) {
+        clearTimeout(initialSettleTimerRef.current);
+        initialSettleTimerRef.current = null;
+      }
+    }
+  }, []);
+
+  const handleListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      updateBottomTrackingFromScroll(event, false);
+    },
+    [updateBottomTrackingFromScroll]
+  );
+
+  const handleListScrollEndDrag = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      isUserDraggingRef.current = false;
+      updateBottomTrackingFromScroll(event, true);
+    },
+    [updateBottomTrackingFromScroll]
+  );
+
+  const handleListMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      isUserDraggingRef.current = false;
+      updateBottomTrackingFromScroll(event, true);
+    },
+    [updateBottomTrackingFromScroll]
+  );
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setIsKeyboardVisible(true);
+      if (isNearBottomRef.current && !isUserDraggingRef.current) {
+        requestAnimationFrame(() => {
+          if (isNearBottomRef.current && !isUserDraggingRef.current) {
+            scrollToBottom(false);
+          }
+        });
+      }
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setIsKeyboardVisible(false);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [scrollToBottom]);
+
   const loadInitialChat = useCallback(async () => {
     if (!conversationId) {
       setLoadError('Geçersiz konuşma kimliği.');
       setIsLoading(false);
+      setIsListReady(true);
       return;
     }
 
+    clearScrollTimers();
+    isNearBottomRef.current = true;
+    isUserDraggingRef.current = false;
+    scrollOffsetYRef.current = 0;
+    contentHeightRef.current = 0;
+    viewportHeightRef.current = 0;
+    pendingAutoScrollRef.current = null;
+    prependAnchorRef.current = null;
+    initialScrollStatusRef.current = 'pending';
+
     setIsLoading(true);
+    setIsListReady(false);
     setLoadError(null);
 
     try {
@@ -159,13 +445,26 @@ export default function ChatDetailScreen() {
       setPage(1);
       setHasMoreOlder(msgPage.hasNextPage);
 
+      if (msgPage.items.length === 0) {
+        initialScrollStatusRef.current = 'done';
+        setIsListReady(true);
+      } else {
+        initialScrollStatusRef.current = 'anchoring';
+        initialReadyFallbackTimerRef.current = setTimeout(() => {
+          initialReadyFallbackTimerRef.current = null;
+          setIsListReady(true);
+        }, 220);
+      }
+
       void markConversationRead(conversationId);
     } catch (err) {
+      initialScrollStatusRef.current = 'done';
+      setIsListReady(true);
       setLoadError(getErrorMessage(err, 'Sohbet yüklenirken bir sorun oluştu.'));
     } finally {
       setIsLoading(false);
     }
-  }, [conversationId, markConversationRead]);
+  }, [clearScrollTimers, conversationId, markConversationRead]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -183,15 +482,23 @@ export default function ChatDetailScreen() {
 
     const unsubReceive = signalRClient.onReceiveMessage((incoming) => {
       if (cancelled || incoming.conversationId !== conversationId) return;
+
+      const isOwnMessage = userId !== null && incoming.senderId === userId;
+      if (
+        shouldAutoScrollOnNewMessage({
+          isOwnMessage,
+          wasNearBottom: isNearBottomRef.current,
+          isUserDragging: isUserDraggingRef.current,
+        })
+      ) {
+        pendingAutoScrollRef.current = { animated: true };
+      }
+
       setMessages((prev) => mergeServerMessages(prev, [incoming], 'append'));
 
       if (userId && incoming.senderId !== userId) {
         void markConversationRead(conversationId);
       }
-
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, 80);
     });
 
     const unsubRead = signalRClient.onMessagesRead((evt) => {
@@ -240,6 +547,9 @@ export default function ChatDetailScreen() {
         })
         .then((res) => {
           if (!cancelled) {
+            if (isNearBottomRef.current && !isUserDraggingRef.current) {
+              pendingAutoScrollRef.current = { animated: false };
+            }
             setMessages((prev) => mergeServerMessages(prev, res.items, 'append'));
           }
         })
@@ -255,6 +565,7 @@ export default function ChatDetailScreen() {
 
     return () => {
       cancelled = true;
+      clearScrollTimers();
       setActiveConversationId(null);
       void signalRClient.leaveConversation(conversationId);
       unsubReceive();
@@ -265,6 +576,7 @@ export default function ChatDetailScreen() {
       unsubTokensRefreshed();
     };
   }, [
+    clearScrollTimers,
     conversationId,
     userId,
     loadInitialChat,
@@ -283,10 +595,17 @@ export default function ChatDetailScreen() {
         pageSize: MESSAGE_PAGE_SIZE,
         latestFirst: true,
       });
-      setMessages((prev) => mergeServerMessages(prev, res.items, 'prepend'));
+      if (res.items.length > 0) {
+        prependAnchorRef.current = {
+          previousOffsetY: scrollOffsetYRef.current,
+          previousContentHeight: contentHeightRef.current,
+        };
+        setMessages((prev) => mergeServerMessages(prev, res.items, 'prepend'));
+      }
       setPage(nextPage);
       setHasMoreOlder(res.hasNextPage);
     } catch (err) {
+      prependAnchorRef.current = null;
       Alert.alert('Eski Mesajlar Yüklenemedi', getErrorMessage(err));
     } finally {
       setIsLoadingOlder(false);
@@ -372,7 +691,7 @@ export default function ChatDetailScreen() {
             id: params.replyTo.id,
             senderId: params.replyTo.senderId,
             senderName: params.replyTo.senderName,
-            content: params.replyTo.content || 'Fotoğraf',
+            content: getReplyPreviewText(params.replyTo.content),
             isDeleted: false,
           }
         : null,
@@ -386,14 +705,12 @@ export default function ChatDetailScreen() {
       localFiles: params.files,
     };
 
+    isNearBottomRef.current = true;
+    pendingAutoScrollRef.current = { animated: true };
     setMessages((prev) => {
       const withoutPrevLocal = prev.filter((m) => m.id !== optimisticId);
       return [...withoutPrevLocal, optimisticMsg];
     });
-
-    setTimeout(() => {
-      flatListRef.current?.scrollToEnd({ animated: true });
-    }, 60);
 
     try {
       const sent =
@@ -500,7 +817,15 @@ export default function ChatDetailScreen() {
       ]);
     } else {
       Alert.alert('Mesaj İşlemleri', 'Bu mesajı yanıtlamak ister misiniz?', [
-        { text: 'Yanıtla', onPress: () => setReplyingTo(item) },
+        {
+          text: 'Yanıtla',
+          onPress: () => {
+            setReplyingTo(item);
+            requestAnimationFrame(() => {
+              textInputRef.current?.focus();
+            });
+          },
+        },
         { text: 'Vazgeç', style: 'cancel' },
       ]);
     }
@@ -603,6 +928,7 @@ export default function ChatDetailScreen() {
           style={[
             styles.messageBubble,
             isMe ? styles.messageBubbleMe : styles.messageBubbleOther,
+            Boolean(item.replyTo) && styles.messageBubbleWithReply,
             item.localState === 'failed' && styles.messageBubbleFailed,
           ]}>
           {/* Yanıt Alıntısı */}
@@ -634,7 +960,8 @@ export default function ChatDetailScreen() {
                         styles.bubbleReplySender,
                         isMe ? styles.bubbleReplySenderMe : styles.bubbleReplySenderOther,
                       ]}
-                      numberOfLines={1}>
+                      numberOfLines={1}
+                      ellipsizeMode="tail">
                       {item.replyTo.senderName}
                     </Text>
                     <Text
@@ -642,8 +969,9 @@ export default function ChatDetailScreen() {
                         styles.bubbleReplyText,
                         isMe ? styles.bubbleReplyTextMe : styles.bubbleReplyTextOther,
                       ]}
-                      numberOfLines={2}>
-                      {item.replyTo.content || 'Fotoğraf'}
+                      numberOfLines={4}
+                      ellipsizeMode="tail">
+                      {getReplyPreviewText(item.replyTo.content)}
                     </Text>
                   </>
                 )}
@@ -749,8 +1077,8 @@ export default function ChatDetailScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.screenContainer}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'android' ? 16 : 0}>
+      behavior="padding"
+      keyboardVerticalOffset={0}>
       <StatusBar style="dark" />
 
       {/* 1. Üst Çubuk */}
@@ -876,13 +1204,25 @@ export default function ChatDetailScreen() {
         data={messages}
         keyExtractor={(item) => item.id}
         renderItem={renderMessageItem}
+        style={[styles.messagesList, !isListReady && styles.messagesListHidden]}
         contentContainerStyle={[
           styles.messagesListContent,
           messages.length === 0 && styles.messagesListEmpty,
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode="none"
+        initialNumToRender={MESSAGE_PAGE_SIZE}
+        maxToRenderPerBatch={MESSAGE_PAGE_SIZE}
+        windowSize={11}
+        removeClippedSubviews={false}
+        scrollEventThrottle={16}
+        onLayout={handleListLayout}
+        onContentSizeChange={handleListContentSizeChange}
+        onScroll={handleListScroll}
+        onScrollBeginDrag={handleListScrollBeginDrag}
+        onScrollEndDrag={handleListScrollEndDrag}
+        onMomentumScrollEnd={handleListMomentumScrollEnd}
         ListHeaderComponent={
           hasMoreOlder ? (
             <TouchableOpacity
@@ -912,24 +1252,29 @@ export default function ChatDetailScreen() {
       />
 
       {/* 4. Alt Giriş Alanı */}
-      <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <View
+        style={[
+          styles.inputContainer,
+          { paddingBottom: isKeyboardVisible ? 10 : Math.max(insets.bottom, 12) },
+        ]}>
         {replyingTo && (
           <View style={styles.replyPreviewBar}>
             <View style={styles.replyPreviewLeftBar} />
             <View style={styles.replyPreviewContent}>
               <View style={styles.replyPreviewHeader}>
-                <AppIcon name="reply" size={12} color="#0A2540" />
-                <Text style={styles.replyPreviewSender} numberOfLines={1}>
+                <AppIcon name="reply" size={13} color="#0A2540" />
+                <Text style={styles.replyPreviewSender} numberOfLines={1} ellipsizeMode="tail">
                   {replyingTo.senderName} adlı kullanıcıya yanıt
                 </Text>
               </View>
-              <Text style={styles.replyPreviewSnippet} numberOfLines={1}>
-                {replyingTo.content || 'Fotoğraf'}
+              <Text style={styles.replyPreviewSnippet} numberOfLines={4} ellipsizeMode="tail">
+                {getReplyPreviewText(replyingTo.content)}
               </Text>
             </View>
             <TouchableOpacity
               style={styles.replyPreviewCloseButton}
               onPress={() => setReplyingTo(null)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessibilityLabel="Yanıtlamayı İptal Et">
               <AppIcon name="close" size={14} color="#64748B" />
             </TouchableOpacity>
@@ -941,6 +1286,7 @@ export default function ChatDetailScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.selectedPhotosStrip}>
             {selectedImages.map((img) => (
               <View key={img.uri} style={styles.selectedPhotoCard}>
@@ -967,6 +1313,7 @@ export default function ChatDetailScreen() {
           </TouchableOpacity>
 
           <TextInput
+            ref={textInputRef}
             style={styles.textInput}
             placeholder={
               selectedImages.length > 0 ? 'Fotoğrafa açıklama ekle (isteğe bağlı)...' : 'Mesajınızı yazın...'
@@ -1304,6 +1651,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#94A3B8',
   },
+  messagesList: {
+    flex: 1,
+  },
+  messagesListHidden: {
+    opacity: 0,
+  },
   messagesListContent: {
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -1367,10 +1720,13 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   messageBubble: {
-    maxWidth: '80%',
+    maxWidth: '82%',
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 9,
+  },
+  messageBubbleWithReply: {
+    minWidth: 180,
   },
   messageBubbleMe: {
     backgroundColor: '#0A2540',
@@ -1388,9 +1744,12 @@ const styles = StyleSheet.create({
   },
   bubbleReplySnippet: {
     flexDirection: 'row',
-    borderRadius: 8,
-    padding: 6,
-    marginBottom: 6,
+    alignItems: 'stretch',
+    alignSelf: 'stretch',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 8,
   },
   bubbleReplySnippetMe: {
     backgroundColor: 'rgba(255,255,255,0.12)',
@@ -1399,9 +1758,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
   },
   bubbleReplyBar: {
-    width: 3,
+    width: 3.5,
+    alignSelf: 'stretch',
     borderRadius: 2,
-    marginRight: 6,
+    marginRight: 8,
   },
   bubbleReplyBarMe: {
     backgroundColor: '#38BDF8',
@@ -1410,10 +1770,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F4C81',
   },
   bubbleReplyBody: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    justifyContent: 'center',
   },
   bubbleReplySender: {
-    fontSize: 11,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: '700',
   },
   bubbleReplySenderMe: {
@@ -1423,17 +1787,19 @@ const styles = StyleSheet.create({
     color: '#0A2540',
   },
   bubbleReplyText: {
-    fontSize: 11,
-    marginTop: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
   },
   bubbleReplyTextMe: {
     color: '#E2E8F0',
   },
   bubbleReplyTextOther: {
-    color: '#475569',
+    color: '#334155',
   },
   bubbleReplyDeletedText: {
-    fontSize: 11,
+    fontSize: 12,
+    lineHeight: 17,
     fontStyle: 'italic',
   },
   bubbleReplyDeletedTextMe: {
@@ -1540,40 +1906,50 @@ const styles = StyleSheet.create({
   },
   replyPreviewBar: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     backgroundColor: '#F1F5F9',
     borderRadius: 10,
-    padding: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     marginBottom: 8,
+    maxHeight: 128,
   },
   replyPreviewLeftBar: {
-    width: 3,
-    height: '100%',
-    minHeight: 28,
+    width: 3.5,
+    alignSelf: 'stretch',
     borderRadius: 2,
     backgroundColor: '#0A2540',
-    marginRight: 8,
+    marginRight: 10,
   },
   replyPreviewContent: {
     flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
   },
   replyPreviewHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
+    marginBottom: 2,
   },
   replyPreviewSender: {
-    fontSize: 11,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: '700',
     color: '#0A2540',
+    flexShrink: 1,
   },
   replyPreviewSnippet: {
-    fontSize: 12,
-    color: '#475569',
-    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#334155',
   },
   replyPreviewCloseButton: {
+    alignSelf: 'flex-start',
     padding: 6,
+    marginLeft: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   selectedPhotosStrip: {
     gap: 8,
