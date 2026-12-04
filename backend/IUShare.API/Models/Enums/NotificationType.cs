@@ -3,6 +3,8 @@ namespace IUShare.API.Models.Enums;
 public enum NotificationType
 {
     NewMessage,
+    NewListing,
+    BorrowNeedCreated,
     BorrowRequestReceived,
     BorrowRequestApproved,
     BorrowRequestRejected,

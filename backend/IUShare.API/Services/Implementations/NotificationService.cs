@@ -9,7 +9,9 @@ namespace IUShare.API.Services.Implementations;
 
 public sealed class NotificationService(
     ApplicationDbContext dbContext,
-    ICurrentUserContext currentUserContext) : INotificationService
+    ICurrentUserContext currentUserContext,
+    INotificationRealtimeNotifier realtimeNotifier,
+    TimeProvider timeProvider) : INotificationService
 {
     public async Task<PagedResponse<NotificationDto>> GetNotificationsAsync(
         NotificationFilterQuery query,
@@ -82,8 +84,9 @@ public sealed class NotificationService(
         if (!notification.IsRead)
         {
             notification.IsRead = true;
-            notification.ReadAtUtc = DateTime.UtcNow;
+            notification.ReadAtUtc = timeProvider.GetUtcNow().UtcDateTime;
             await dbContext.SaveChangesAsync(cancellationToken);
+            await PublishUnreadCountAsync(currentUserId, cancellationToken);
         }
 
         return await dbContext.Notifications
@@ -109,7 +112,7 @@ public sealed class NotificationService(
         CancellationToken cancellationToken = default)
     {
         var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
-        var utcNow = DateTime.UtcNow;
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
         var markedCount = await dbContext.Notifications
             .Where(n => n.UserId == currentUserId && !n.IsRead)
@@ -118,6 +121,11 @@ public sealed class NotificationService(
                     .SetProperty(n => n.IsRead, true)
                     .SetProperty(n => n.ReadAtUtc, utcNow),
                 cancellationToken);
+
+        if (markedCount > 0)
+        {
+            await realtimeNotifier.NotifyUnreadCountAsync(currentUserId, 0, cancellationToken);
+        }
 
         return new MarkAllNotificationsReadDto(markedCount);
     }
@@ -139,5 +147,36 @@ public sealed class NotificationService(
 
         dbContext.Notifications.Remove(notification);
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (!notification.IsRead)
+        {
+            await PublishUnreadCountAsync(currentUserId, cancellationToken);
+        }
+    }
+
+    public async Task<DeleteAllNotificationsDto> DeleteAllAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+
+        var deletedCount = await dbContext.Notifications
+            .Where(n => n.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (deletedCount > 0)
+        {
+            await realtimeNotifier.NotifyUnreadCountAsync(currentUserId, 0, cancellationToken);
+        }
+
+        return new DeleteAllNotificationsDto(deletedCount);
+    }
+
+    private async Task PublishUnreadCountAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var count = await dbContext.Notifications
+            .AsNoTracking()
+            .CountAsync(n => n.UserId == userId && !n.IsRead, cancellationToken);
+
+        await realtimeNotifier.NotifyUnreadCountAsync(userId, count, cancellationToken);
     }
 }

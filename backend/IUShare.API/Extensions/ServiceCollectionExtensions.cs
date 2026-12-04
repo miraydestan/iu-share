@@ -420,9 +420,31 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(SignalRRateLimitOptions.SectionName)
             .ValidateOnStart();
 
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ExpoPushOptions>, ExpoPushOptionsValidator>());
+        services.AddOptions<ExpoPushOptions>()
+            .BindConfiguration(ExpoPushOptions.SectionName)
+            .ValidateOnStart();
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NotificationDeliveryOptions>, NotificationDeliveryOptionsValidator>());
+        services.AddOptions<NotificationDeliveryOptions>()
+            .BindConfiguration(NotificationDeliveryOptions.SectionName)
+            .ValidateOnStart();
+
         services.TryAddSingleton<ISignalRRateLimiter, SignalRRateLimiter>();
         services.TryAddSingleton<IFileStorageService, LocalFileStorageService>();
+        services.TryAddSingleton<INotificationWorkSignal, NotificationWorkSignal>();
+        services.TryAddSingleton<NotificationFanoutProcessor>();
+        services.TryAddSingleton<PushOutboxProcessor>();
         services.TryAddScoped<IChatRealtimeNotifier, SignalRChatRealtimeNotifier>();
+        services.TryAddScoped<INotificationRealtimeNotifier, SignalRNotificationRealtimeNotifier>();
+
+        services.AddHttpClient<IExpoPushClient, ExpoPushClient>((serviceProvider, client) =>
+        {
+            var expoOptions = serviceProvider.GetRequiredService<IOptions<ExpoPushOptions>>().Value;
+            client.BaseAddress = new Uri(expoOptions.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(expoOptions.TimeoutSeconds);
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        });
 
         services.AddScoped<ICurrentUserContext, JwtCurrentUserContext>();
         services.AddScoped<IAuthService, AuthService>();
@@ -433,6 +455,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IBorrowService, BorrowService>();
         services.AddScoped<IMessagingService, MessagingService>();
         services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+        services.AddScoped<IPushTokenService, PushTokenService>();
+        services.AddScoped<INotificationPreferenceService, NotificationPreferenceService>();
+
+        services.AddHostedService<NotificationDeliveryWorker>();
 
         return services;
     }

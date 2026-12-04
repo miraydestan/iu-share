@@ -85,7 +85,9 @@ public sealed class PostgresTestFixture : IAsyncLifetime
                     ["AuthSecurity:LoginRateLimitPermits"] = "1000",
                     ["AuthSecurity:OtpRateLimitPermits"] = "1000",
                     ["AuthSecurity:RefreshRateLimitPermits"] = "1000",
-                    ["Storage:LocalRootPath"] = _testStorageRoot
+                    ["Storage:LocalRootPath"] = _testStorageRoot,
+                    ["NotificationDelivery:WorkerEnabled"] = "false",
+                    ["ExpoPush:Enabled"] = "false"
                 },
                 fakeEmailSender: EmailSender);
 

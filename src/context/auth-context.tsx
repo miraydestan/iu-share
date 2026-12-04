@@ -13,6 +13,10 @@ import { apiClient } from '@/services/api-client';
 import { ApiError } from '@/services/api-error';
 import { authService } from '@/services/auth-service';
 import { listingsRefreshBus } from '@/services/listings-refresh-bus';
+import {
+  clearCachedPushRegistration,
+  unregisterDevicePushTokenAsync,
+} from '@/services/push-notifications';
 import { tokenStorage } from '@/services/token-storage';
 import { userService } from '@/services/user-service';
 import type {
@@ -61,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const unsubExpired = apiClient.onSessionExpired(() => {
+      clearCachedPushRegistration();
       setUser(null);
     });
 
@@ -195,6 +200,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async (allDevices = false): Promise<void> => {
     try {
+      await unregisterDevicePushTokenAsync();
       const { accessToken, refreshToken } = await tokenStorage.getTokens();
       if (allDevices && accessToken) {
         await authService.logoutAll();
@@ -204,6 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Always clear local session even if backend token was already expired/revoked or offline.
     } finally {
+      clearCachedPushRegistration();
       await tokenStorage.clearTokens();
       setUser(null);
     }

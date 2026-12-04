@@ -448,3 +448,182 @@ export interface ConversationDeletedEventDto {
   conversationId: string;
   deletedByUserId: string;
 }
+
+// =============================================================================
+// Notification, Push Token & Preference DTOs (NotificationDtos.cs)
+// =============================================================================
+
+export type NotificationType =
+  | 'NewMessage'
+  | 'NewListing'
+  | 'BorrowNeedCreated'
+  | 'BorrowRequestReceived'
+  | 'BorrowRequestApproved'
+  | 'BorrowRequestRejected'
+  | 'BorrowRequestCancelled'
+  | 'BorrowHandedOver'
+  | 'BorrowReturnRequested'
+  | 'BorrowReturned'
+  | 'BorrowOverdue'
+  | 'ListingFavorited'
+  | 'System';
+
+export type PushPlatform = 'Ios' | 'Android' | 'Web';
+
+export interface NotificationDto {
+  id: string;
+  userId: string;
+  actorUserId: string | null;
+  actorName: string | null;
+  type: NotificationType;
+  title: string;
+  body: string;
+  referenceType: string | null;
+  referenceId: string | null;
+  isRead: boolean;
+  readAtUtc: string | null;
+  createdAtUtc: string;
+}
+
+export interface NotificationFilterQuery extends PaginationQuery {
+  unreadOnly?: boolean;
+}
+
+export interface NotificationUnreadCountDto {
+  unreadCount: number;
+}
+
+export interface MarkAllNotificationsReadDto {
+  markedCount: number;
+}
+
+export interface DeleteAllNotificationsDto {
+  deletedCount: number;
+}
+
+export interface NotificationReceivedEventDto {
+  notification: NotificationDto;
+  unreadCount: number;
+}
+
+export interface RegisterPushTokenRequest {
+  expoPushToken: string;
+  platform: PushPlatform;
+  deviceId?: string | null;
+  deviceName?: string | null;
+  appVersion?: string | null;
+}
+
+export interface UnregisterPushTokenRequest {
+  expoPushToken: string;
+}
+
+export interface PushTokenDto {
+  id: string;
+  expoPushToken: string;
+  platform: PushPlatform;
+  deviceId: string | null;
+  deviceName: string | null;
+  appVersion: string | null;
+  isActive: boolean;
+  lastUsedAtUtc: string | null;
+  updatedAtUtc: string;
+}
+
+export interface NotificationPreferencesDto {
+  pushEnabled: boolean;
+  newMessageEnabled: boolean;
+  borrowRequestEnabled: boolean;
+  newListingEnabled: boolean;
+  listingFavoritedEnabled: boolean;
+  systemEnabled: boolean;
+  updatedAtUtc: string;
+}
+
+export interface UpdateNotificationPreferencesRequest {
+  pushEnabled: boolean;
+  newMessageEnabled: boolean;
+  borrowRequestEnabled: boolean;
+  newListingEnabled: boolean;
+  listingFavoritedEnabled: boolean;
+  systemEnabled: boolean;
+}
+
+// =============================================================================
+// Borrowing DTOs (BorrowDtos.cs)
+// =============================================================================
+
+export type BorrowRequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
+
+export type BorrowTransactionStatus =
+  | 'AwaitingHandover'
+  | 'Borrowed'
+  | 'ReturnRequested'
+  | 'Returned'
+  | 'Overdue'
+  | 'Disputed'
+  | 'Cancelled';
+
+export interface BorrowParticipantDto {
+  id: string;
+  fullName: string;
+  faculty: string | null;
+  avatarUrl: string | null;
+}
+
+export interface BorrowListingRefDto {
+  id: string;
+  title: string;
+  type: BackendListingType;
+  status: BackendListingStatus;
+  price: number | null;
+  currency: string;
+  location: string;
+}
+
+export interface BorrowRequestDto {
+  id: string;
+  listingId: string;
+  listing: BorrowListingRefDto;
+  borrower: BorrowParticipantDto;
+  lender: BorrowParticipantDto;
+  initiatedByUserId: string;
+  status: BorrowRequestStatus;
+  requestedStartDateUtc: string | null;
+  requestedEndDateUtc: string | null;
+  requestedDurationDays: number | null;
+  requestedDurationText: string | null;
+  message: string | null;
+  responseNote: string | null;
+  respondedAtUtc: string | null;
+  transactionId: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface BorrowTransactionDto {
+  id: string;
+  borrowRequestId: string;
+  listingId: string;
+  listing: BorrowListingRefDto;
+  borrower: BorrowParticipantDto;
+  lender: BorrowParticipantDto;
+  status: BorrowTransactionStatus;
+  agreedPrice: number | null;
+  currency: string;
+  handoverLocation: string | null;
+  dueDateUtc: string | null;
+  handedOverAtUtc: string | null;
+  borrowerConfirmedReceiptAtUtc: string | null;
+  returnRequestedAtUtc: string | null;
+  returnedAtUtc: string | null;
+  notes: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface BorrowApprovalResultDto {
+  request: BorrowRequestDto;
+  transaction: BorrowTransactionDto;
+  rejectedCompetingRequestsCount: number;
+}

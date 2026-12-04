@@ -13,7 +13,8 @@ namespace IUShare.API.Services.Implementations;
 
 public sealed class FavoriteService(
     ApplicationDbContext dbContext,
-    ICurrentUserContext currentUserContext) : IFavoriteService
+    ICurrentUserContext currentUserContext,
+    INotificationDispatcher notificationDispatcher) : IFavoriteService
 {
     public async Task<PagedResponse<FavoriteItemDto>> GetCurrentUserFavoritesAsync(
         PaginationQuery pagination,
@@ -80,7 +81,7 @@ public sealed class FavoriteService(
         var listing = await dbContext.Listings
             .AsNoTracking()
             .Where(l => l.Id == listingId && !l.IsDeleted)
-            .Select(l => new { l.Id, l.OwnerId, l.Title, l.Status })
+            .Select(l => new { l.Id, l.OwnerId, l.Title, l.Type, l.Status })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("Listing not found.");
 
@@ -108,22 +109,21 @@ public sealed class FavoriteService(
 
         if (listing.OwnerId != currentUserId)
         {
-            var body = $"A student added your listing \"{listing.Title}\" to their favorites.";
-            if (body.Length > 500)
-            {
-                body = body[..497] + "...";
-            }
+            var notifText = NotificationTemplates.ListingFavorited(listing.Title);
 
-            dbContext.Notifications.Add(new Notification
-            {
-                UserId = listing.OwnerId,
-                ActorUserId = currentUserId,
-                Type = NotificationType.ListingFavorited,
-                Title = "Listing Favorited",
-                Body = body,
-                ReferenceType = "Listing",
-                ReferenceId = listing.Id
-            });
+            await notificationDispatcher.StageAsync(
+                new Notification
+                {
+                    UserId = listing.OwnerId,
+                    ActorUserId = currentUserId,
+                    Type = NotificationType.ListingFavorited,
+                    Title = notifText.Title,
+                    Body = notifText.Body,
+                    ReferenceType = listing.Type == ListingType.BorrowNeed ? "BorrowNeed" : "Listing",
+                    ReferenceId = listing.Id,
+                    DeduplicationKey = $"listing-fav:{favorite.Id:N}"
+                },
+                cancellationToken);
         }
 
         try
@@ -134,6 +134,8 @@ public sealed class FavoriteService(
         {
             throw new ConflictException("Listing is already in your favorites.");
         }
+
+        await notificationDispatcher.PublishStagedAsync(cancellationToken);
 
         return await dbContext.Favorites
             .AsNoTracking()

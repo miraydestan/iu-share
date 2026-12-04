@@ -12,6 +12,8 @@ import type {
   MessageDeliveredEventDto,
   MessageDto,
   MessagesReadEventDto,
+  NotificationReceivedEventDto,
+  NotificationUnreadCountDto,
 } from '../types/api';
 
 export type SignalRConnectionState =
@@ -151,6 +153,8 @@ export class SignalRChatClient {
   private readonly messageDeletedListeners = new Set<Listener<MessageDeletedEventDto>>();
   private readonly conversationUpdatedListeners = new Set<Listener<ConversationUpdatedEventDto>>();
   private readonly conversationDeletedListeners = new Set<Listener<ConversationDeletedEventDto>>();
+  private readonly notificationReceivedListeners = new Set<Listener<NotificationReceivedEventDto>>();
+  private readonly notificationUnreadCountListeners = new Set<Listener<NotificationUnreadCountDto>>();
   private readonly stateListeners = new Set<Listener<SignalRConnectionState>>();
   private readonly reconnectedListeners = new Set<VoidListener>();
 
@@ -194,6 +198,18 @@ export class SignalRChatClient {
   public onConversationDeleted(listener: Listener<ConversationDeletedEventDto>): () => void {
     this.conversationDeletedListeners.add(listener);
     return () => this.conversationDeletedListeners.delete(listener);
+  }
+
+  public onNotificationReceived(listener: Listener<NotificationReceivedEventDto>): () => void {
+    this.notificationReceivedListeners.add(listener);
+    return () => this.notificationReceivedListeners.delete(listener);
+  }
+
+  public onNotificationUnreadCountUpdated(
+    listener: Listener<NotificationUnreadCountDto>
+  ): () => void {
+    this.notificationUnreadCountListeners.add(listener);
+    return () => this.notificationUnreadCountListeners.delete(listener);
   }
 
   public onConnectionStateChanged(listener: Listener<SignalRConnectionState>): () => void {
@@ -503,6 +519,20 @@ export class SignalRChatClient {
     conn.on('ConversationDeleted', (payload: ConversationDeletedEventDto) => {
       if (!this.isEpochActive(epoch) || this.connection !== conn) return;
       for (const listener of this.conversationDeletedListeners) {
+        listener(payload);
+      }
+    });
+
+    conn.on('NotificationReceived', (payload: NotificationReceivedEventDto) => {
+      if (!this.isEpochActive(epoch) || this.connection !== conn) return;
+      for (const listener of this.notificationReceivedListeners) {
+        listener(payload);
+      }
+    });
+
+    conn.on('NotificationUnreadCountUpdated', (payload: NotificationUnreadCountDto) => {
+      if (!this.isEpochActive(epoch) || this.connection !== conn) return;
+      for (const listener of this.notificationUnreadCountListeners) {
         listener(payload);
       }
     });

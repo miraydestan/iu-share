@@ -15,7 +15,8 @@ public sealed class ListingService(
     ApplicationDbContext dbContext,
     ICurrentUserContext currentUserContext,
     IMemoryCache memoryCache,
-    IHttpContextAccessor httpContextAccessor) : IListingService
+    IHttpContextAccessor httpContextAccessor,
+    INotificationDispatcher notificationDispatcher) : IListingService
 {
     private const string DeletedListingRejectionNote =
         "Automatically rejected because the listing was removed by its owner.";
@@ -332,7 +333,42 @@ public sealed class ListingService(
         };
 
         dbContext.Listings.Add(listing);
+
+        if (listing.Type == ListingType.BorrowNeed)
+        {
+            var ownerName = await dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == currentUserId)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var borrowNeedText = NotificationTemplates.BorrowNeedCreated(ownerName);
+            await notificationDispatcher.StageFanoutAsync(
+                NotificationType.BorrowNeedCreated,
+                currentUserId,
+                borrowNeedText.Title,
+                borrowNeedText.Body,
+                "BorrowNeed",
+                listing.Id,
+                $"borrow-need:{listing.Id:N}",
+                cancellationToken);
+        }
+        else
+        {
+            var newListingText = NotificationTemplates.NewListing();
+            await notificationDispatcher.StageFanoutAsync(
+                NotificationType.NewListing,
+                currentUserId,
+                newListingText.Title,
+                newListingText.Body,
+                "Listing",
+                listing.Id,
+                $"new-listing:{listing.Id:N}",
+                cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+        await notificationDispatcher.PublishStagedAsync(cancellationToken);
 
         return await GetByIdAsync(listing.Id, cancellationToken);
     }
@@ -403,6 +439,7 @@ public sealed class ListingService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        await notificationDispatcher.PublishStagedAsync(cancellationToken);
 
         return await GetByIdAsync(listing.Id, cancellationToken);
     }
@@ -463,6 +500,7 @@ public sealed class ListingService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        await notificationDispatcher.PublishStagedAsync(cancellationToken);
 
         return await GetByIdAsync(listing.Id, cancellationToken);
     }
@@ -507,6 +545,7 @@ public sealed class ListingService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        await notificationDispatcher.PublishStagedAsync(cancellationToken);
     }
 
     private Task LockListingRowAsync(Guid listingId, CancellationToken cancellationToken) =>
@@ -531,21 +570,22 @@ public sealed class ListingService(
             pending.ResponseNote = responseNote;
             pending.RespondedAtUtc = utcNow;
 
-            dbContext.Notifications.Add(new Notification
-            {
-                UserId = pending.InitiatedByUserId,
-                ActorUserId = actorUserId,
-                Type = NotificationType.BorrowRequestRejected,
-                Title = "Request Closed",
-                Body = Truncate($"Your pending request for \"{listing.Title}\" was rejected because the listing is no longer available.", 500),
-                ReferenceType = "BorrowRequest",
-                ReferenceId = pending.Id
-            });
+            var notifText = NotificationTemplates.BorrowRequestRejectedListingClosed(listing.Title);
+            await notificationDispatcher.StageAsync(
+                new Notification
+                {
+                    UserId = pending.InitiatedByUserId,
+                    ActorUserId = actorUserId,
+                    Type = NotificationType.BorrowRequestRejected,
+                    Title = notifText.Title,
+                    Body = notifText.Body,
+                    ReferenceType = "BorrowRequest",
+                    ReferenceId = pending.Id,
+                    DeduplicationKey = $"borrow-req-rejected:{pending.Id:N}"
+                },
+                cancellationToken);
         }
     }
-
-    private static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..(maxLength - 3)] + "...";
 
     private Task<bool> HasActiveTransactionAsync(Guid listingId, CancellationToken cancellationToken) =>
         dbContext.BorrowTransactions

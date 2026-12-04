@@ -792,11 +792,20 @@ namespace IUShare.API.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
+                    b.Property<string>("DeduplicationKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("deduplication_key");
+
                     b.Property<bool>("IsRead")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("is_read");
+
+                    b.Property<DateTime?>("PushSentAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("push_sent_at_utc");
 
                     b.Property<DateTime?>("ReadAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -838,12 +847,123 @@ namespace IUShare.API.Migrations
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_notifications_user_id_created_at");
 
+                    b.HasIndex("UserId", "DeduplicationKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_notifications_user_deduplication_key")
+                        .HasFilter("deduplication_key IS NOT NULL");
+
                     b.HasIndex(new[] { "UserId" }, "ix_notifications_user_unread")
                         .HasFilter("is_read = false");
 
                     b.ToTable("notifications", null, t =>
                         {
                             t.HasCheckConstraint("ck_notifications_reference_pair", "(reference_type IS NULL AND reference_id IS NULL) OR (reference_type IS NOT NULL AND reference_id IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.NotificationFanoutJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("body");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CursorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cursor_user_id");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("deduplication_key");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at_utc");
+
+                    b.Property<int>("ProcessedCount")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("processed_count");
+
+                    b.Property<Guid>("ReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_id");
+
+                    b.Property<string>("ReferenceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("reference_type");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notification_fanout_jobs");
+
+                    b.HasIndex("CompletedAtUtc")
+                        .HasDatabaseName("ix_notification_fanout_jobs_completed_at")
+                        .HasFilter("status <> 'Pending'");
+
+                    b.HasIndex("DeduplicationKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_notification_fanout_jobs_deduplication_key");
+
+                    b.HasIndex("NextAttemptAtUtc", "CreatedAtUtc")
+                        .HasDatabaseName("ix_notification_fanout_jobs_pending_due")
+                        .HasFilter("status = 'Pending'");
+
+                    b.ToTable("notification_fanout_jobs", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_notification_fanout_jobs_counts_non_negative", "processed_count >= 0 AND attempt_count >= 0");
                         });
                 });
 
@@ -922,6 +1042,159 @@ namespace IUShare.API.Migrations
                             t.HasCheckConstraint("ck_password_reset_tokens_revoked_after_created", "revoked_at_utc IS NULL OR revoked_at_utc >= created_at_utc");
 
                             t.HasCheckConstraint("ck_password_reset_tokens_token_hash_not_blank", "length(btrim(token_hash)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.PushDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("ExpoPushToken")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("expo_push_token");
+
+                    b.Property<Guid>("OutboxMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("outbox_message_id");
+
+                    b.Property<int>("ReceiptAttemptCount")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("receipt_attempt_count");
+
+                    b.Property<DateTime?>("ReceiptCheckAfterUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("receipt_check_after_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TicketId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ticket_id");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid?>("UserPushTokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_push_token_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_push_deliveries");
+
+                    b.HasIndex("ReceiptCheckAfterUtc")
+                        .HasDatabaseName("ix_push_deliveries_receipt_due")
+                        .HasFilter("status = 'Ticketed'");
+
+                    b.HasIndex("UserPushTokenId")
+                        .HasDatabaseName("ix_push_deliveries_user_push_token_id")
+                        .HasFilter("user_push_token_id IS NOT NULL");
+
+                    b.HasIndex("OutboxMessageId", "ExpoPushToken")
+                        .IsUnique()
+                        .HasDatabaseName("uq_push_deliveries_outbox_token");
+
+                    b.ToTable("push_deliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_push_deliveries_receipt_attempt_count_non_negative", "receipt_attempt_count >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.PushOutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTime?>("LockedUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until_utc");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at_utc");
+
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notification_id");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_push_outbox");
+
+                    b.HasIndex("NotificationId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_push_outbox_notification_id");
+
+                    b.HasIndex("ProcessedAtUtc")
+                        .HasDatabaseName("ix_push_outbox_processed_at")
+                        .HasFilter("status <> 'Pending'");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_push_outbox_user_id");
+
+                    b.HasIndex("NextAttemptAtUtc", "Id")
+                        .HasDatabaseName("ix_push_outbox_pending_due")
+                        .HasFilter("status = 'Pending'");
+
+                    b.ToTable("push_outbox", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_push_outbox_attempt_count_non_negative", "attempt_count >= 0");
                         });
                 });
 
@@ -1150,6 +1423,155 @@ namespace IUShare.API.Migrations
                             t.HasCheckConstraint("ck_users_failed_login_count_non_negative", "failed_login_count >= 0");
 
                             t.HasCheckConstraint("ck_users_token_version_non_negative", "token_version >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.UserNotificationPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("BorrowRequestEnabled")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("borrow_request_enabled");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<bool>("ListingFavoritedEnabled")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("listing_favorited_enabled");
+
+                    b.Property<bool>("NewListingEnabled")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("new_listing_enabled");
+
+                    b.Property<bool>("NewMessageEnabled")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("new_message_enabled");
+
+                    b.Property<bool>("PushEnabled")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("push_enabled");
+
+                    b.Property<bool>("SystemEnabled")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("system_enabled");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_notification_preferences");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_user_notification_preferences_user_id");
+
+                    b.ToTable("user_notification_preferences", (string)null);
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.UserPushToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("app_version");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("DeviceName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("device_name");
+
+                    b.Property<string>("ExpoPushToken")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("expo_push_token");
+
+                    b.Property<int>("FailureCount")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("failure_count");
+
+                    b.Property<DateTime?>("InvalidatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invalidated_at_utc");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LastFailureReason")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("last_failure_reason");
+
+                    b.Property<DateTime?>("LastUsedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at_utc");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("platform");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_push_tokens");
+
+                    b.HasIndex("ExpoPushToken")
+                        .IsUnique()
+                        .HasDatabaseName("uq_user_push_tokens_expo_push_token");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_user_push_tokens_user_id_active")
+                        .HasFilter("is_active = true");
+
+                    b.HasIndex("UserId", "DeviceId")
+                        .HasDatabaseName("ix_user_push_tokens_user_device")
+                        .HasFilter("device_id IS NOT NULL");
+
+                    b.ToTable("user_push_tokens", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_user_push_tokens_failure_count_non_negative", "failure_count >= 0");
+
+                            t.HasCheckConstraint("ck_user_push_tokens_token_not_blank", "length(btrim(expo_push_token)) > 0");
                         });
                 });
 
@@ -1391,6 +1813,35 @@ namespace IUShare.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.PushDelivery", b =>
+                {
+                    b.HasOne("IUShare.API.Models.PushOutboxMessage", "OutboxMessage")
+                        .WithMany("Deliveries")
+                        .HasForeignKey("OutboxMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_deliveries_push_outbox_outbox_message_id");
+
+                    b.Navigation("OutboxMessage");
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.PushOutboxMessage", b =>
+                {
+                    b.HasOne("IUShare.API.Models.Notification", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_outbox_notifications_notification_id");
+
+                    b.HasOne("IUShare.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_outbox_users_user_id");
+                });
+
             modelBuilder.Entity("IUShare.API.Models.RefreshToken", b =>
                 {
                     b.HasOne("IUShare.API.Models.RefreshToken", "ReplacedByToken")
@@ -1407,6 +1858,30 @@ namespace IUShare.API.Migrations
                         .HasConstraintName("fk_refresh_tokens_users_user_id");
 
                     b.Navigation("ReplacedByToken");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.UserNotificationPreference", b =>
+                {
+                    b.HasOne("IUShare.API.Models.User", "User")
+                        .WithOne("NotificationPreference")
+                        .HasForeignKey("IUShare.API.Models.UserNotificationPreference", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_notification_preferences_users_user_id");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.UserPushToken", b =>
+                {
+                    b.HasOne("IUShare.API.Models.User", "User")
+                        .WithMany("PushTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_push_tokens_users_user_id");
 
                     b.Navigation("User");
                 });
@@ -1441,6 +1916,11 @@ namespace IUShare.API.Migrations
                     b.Navigation("Replies");
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.PushOutboxMessage", b =>
+                {
+                    b.Navigation("Deliveries");
+                });
+
             modelBuilder.Entity("IUShare.API.Models.User", b =>
                 {
                     b.Navigation("BorrowRequestsAsBorrower");
@@ -1457,9 +1937,13 @@ namespace IUShare.API.Migrations
 
                     b.Navigation("Listings");
 
+                    b.Navigation("NotificationPreference");
+
                     b.Navigation("Notifications");
 
                     b.Navigation("PasswordResetTokens");
+
+                    b.Navigation("PushTokens");
 
                     b.Navigation("RefreshTokens");
                 });

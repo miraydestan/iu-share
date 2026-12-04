@@ -14,6 +14,7 @@ import { useAuth } from '@/context/auth-context';
 import { apiClient } from '@/services/api-client';
 import { ApiError, getErrorMessage } from '@/services/api-error';
 import { messagingService } from '@/services/messaging-service';
+import { setForegroundActiveConversationId } from '@/services/push-notifications';
 import {
   signalRClient,
   type SignalRConnectionState,
@@ -348,6 +349,7 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
 
   const setActiveConversationId = useCallback((conversationId: string | null) => {
     activeConversationIdRef.current = conversationId;
+    setForegroundActiveConversationId(conversationId);
   }, []);
 
   const value = useMemo<MessagingContextValue>(

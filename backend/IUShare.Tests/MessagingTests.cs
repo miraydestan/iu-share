@@ -130,8 +130,10 @@ public sealed class MessagingTests(PostgresTestFixture fixture)
             "/api/notifications",
             PostgresTestFixture.JsonOptions);
         var notif = Assert.Single(ownerNotifs!.Items, n => n.ReferenceId == conv.Id);
+        Assert.Equal("Yeni mesajın var", notif.Title);
+        Assert.Equal("Long sana yeni bir mesaj gönderdi.", notif.Body);
         Assert.True(notif.Title.Length <= 160);
-        Assert.EndsWith("...", notif.Title);
+        Assert.True(notif.Body.Length <= 500);
     }
 
     [Fact]

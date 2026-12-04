@@ -42,3 +42,10 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase config files
+google-services.json
+GoogleService-Info.plist
+
+# Database backups
+*.dump

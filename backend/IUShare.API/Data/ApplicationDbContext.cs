@@ -30,6 +30,16 @@ public class ApplicationDbContext(
 
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    public DbSet<UserPushToken> UserPushTokens => Set<UserPushToken>();
+
+    public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();
+
+    public DbSet<PushOutboxMessage> PushOutbox => Set<PushOutboxMessage>();
+
+    public DbSet<PushDelivery> PushDeliveries => Set<PushDelivery>();
+
+    public DbSet<NotificationFanoutJob> NotificationFanoutJobs => Set<NotificationFanoutJob>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();

@@ -27,6 +27,7 @@ import { resolveMediaUrl } from '@/config/api';
 import { BrandColors, BrandCopy, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
+import { useNotifications } from '@/context/notifications-context';
 import { getErrorMessage } from '@/services/api-error';
 import {
   formatListingPrice,
@@ -72,6 +73,7 @@ export default function HomeScreen() {
     toggleFavorite,
     totalCount: favoriteCount,
   } = useFavorites();
+  const { unreadCount: unreadNotificationCount } = useNotifications();
 
   // Active filter/query state (strictly matching backend ListingFilterQuery)
   const [selectedType, setSelectedType] = useState<MarketplaceTab>('Sale');
@@ -288,6 +290,26 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.headerRightActions}>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={() => router.push('/notifications')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={
+              unreadNotificationCount > 0
+                ? `Bildirimler (${unreadNotificationCount} okunmamış)`
+                : 'Bildirimler'
+            }>
+            <AppIcon name="bell" size={18} color={BrandColors.primary} />
+            {unreadNotificationCount > 0 && (
+              <View style={styles.favoriteBadge}>
+                <Text style={styles.favoriteBadgeText}>
+                  {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
           <TouchableOpacity
             style={styles.headerIconButton}
             onPress={() => router.push('/favorites')}

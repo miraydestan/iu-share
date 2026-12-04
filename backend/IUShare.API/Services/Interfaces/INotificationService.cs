@@ -20,4 +20,6 @@ public interface INotificationService
     Task DeleteAsync(
         Guid notificationId,
         CancellationToken cancellationToken = default);
+
+    Task<DeleteAllNotificationsDto> DeleteAllAsync(CancellationToken cancellationToken = default);
 }

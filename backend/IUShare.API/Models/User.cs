@@ -65,4 +65,8 @@ public class User
     public ICollection<EmailVerificationToken> EmailVerificationTokens { get; set; } = new List<EmailVerificationToken>();
 
     public ICollection<PasswordResetToken> PasswordResetTokens { get; set; } = new List<PasswordResetToken>();
+
+    public ICollection<UserPushToken> PushTokens { get; set; } = new List<UserPushToken>();
+
+    public UserNotificationPreference? NotificationPreference { get; set; }
 }

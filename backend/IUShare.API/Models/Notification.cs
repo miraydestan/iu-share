@@ -20,9 +20,13 @@ public class Notification
 
     public Guid? ReferenceId { get; set; }
 
+    public string? DeduplicationKey { get; set; }
+
     public bool IsRead { get; set; }
 
     public DateTime? ReadAtUtc { get; set; }
+
+    public DateTime? PushSentAtUtc { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
 

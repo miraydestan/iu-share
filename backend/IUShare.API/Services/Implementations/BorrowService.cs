@@ -13,7 +13,8 @@ namespace IUShare.API.Services.Implementations;
 
 public sealed class BorrowService(
     ApplicationDbContext dbContext,
-    ICurrentUserContext currentUserContext) : IBorrowService
+    ICurrentUserContext currentUserContext,
+    INotificationDispatcher notificationDispatcher) : IBorrowService
 {
     private const string CompetingRejectionSystemNote =
         "Automatically rejected because another request for this listing was approved.";
@@ -111,29 +112,32 @@ public sealed class BorrowService(
             Message = NormalizeOptional(request.Message)
         };
 
-        var notificationTitle = listing.Type == ListingType.Rent
-            ? "New Rental Request"
-            : "New Lending Offer";
-        var notificationBody = listing.Type == ListingType.Rent
-            ? $"You received a rental request for \"{listing.Title}\"."
-            : $"A student offered to lend an item for your borrow need \"{listing.Title}\".";
+        var actorName = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == currentUserId)
+            .Select(u => u.FullName)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var notifText = NotificationTemplates.BorrowRequestReceived(listing.Type, listing.Title, actorName);
 
         dbContext.BorrowRequests.Add(borrowRequest);
-        dbContext.Notifications.Add(new Notification
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = listing.OwnerId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowRequestReceived,
-            Title = Truncate(notificationTitle, 160),
-            Body = Truncate(notificationBody, 500),
+            Title = notifText.Title,
+            Body = notifText.Body,
             ReferenceType = "BorrowRequest",
-            ReferenceId = borrowRequest.Id
+            ReferenceId = borrowRequest.Id,
+            DeduplicationKey = $"borrow-req-received:{borrowRequest.Id:N}"
         });
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
@@ -315,15 +319,17 @@ public sealed class BorrowService(
 
         dbContext.BorrowTransactions.Add(borrowTransaction);
 
-        dbContext.Notifications.Add(new Notification
+        var approvedText = NotificationTemplates.BorrowRequestApproved(listing.Title);
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = borrowRequest.InitiatedByUserId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowRequestApproved,
-            Title = "Request Approved",
-            Body = Truncate($"Your request for \"{listing.Title}\" has been approved.", 500),
+            Title = approvedText.Title,
+            Body = approvedText.Body,
             ReferenceType = "BorrowTransaction",
-            ReferenceId = borrowTransaction.Id
+            ReferenceId = borrowTransaction.Id,
+            DeduplicationKey = $"borrow-req-approved:{borrowRequest.Id:N}"
         });
 
         var competingRequests = await dbContext.BorrowRequests
@@ -332,21 +338,23 @@ public sealed class BorrowService(
                          br.Status == BorrowRequestStatus.Pending)
             .ToListAsync(cancellationToken);
 
+        var competingRejectedText = NotificationTemplates.BorrowRequestRejectedCompeting(listing.Title);
         foreach (var competing in competingRequests)
         {
             competing.Status = BorrowRequestStatus.Rejected;
             competing.ResponseNote = CompetingRejectionSystemNote;
             competing.RespondedAtUtc = utcNow;
 
-            dbContext.Notifications.Add(new Notification
+            await notificationDispatcher.StageAsync(new Notification
             {
                 UserId = competing.InitiatedByUserId,
                 ActorUserId = currentUserId,
                 Type = NotificationType.BorrowRequestRejected,
-                Title = "Request Not Selected",
-                Body = Truncate($"Your request for \"{listing.Title}\" was automatically rejected because another request was approved.", 500),
+                Title = competingRejectedText.Title,
+                Body = competingRejectedText.Body,
                 ReferenceType = "BorrowRequest",
-                ReferenceId = competing.Id
+                ReferenceId = competing.Id,
+                DeduplicationKey = $"borrow-req-rejected:{competing.Id:N}"
             });
         }
 
@@ -354,6 +362,7 @@ public sealed class BorrowService(
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await dbTransaction.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -402,21 +411,24 @@ public sealed class BorrowService(
         borrowRequest.ResponseNote = NormalizeOptional(request?.ResponseNote);
         borrowRequest.RespondedAtUtc = DateTime.UtcNow;
 
-        dbContext.Notifications.Add(new Notification
+        var rejectedText = NotificationTemplates.BorrowRequestRejected(borrowRequest.Listing.Title);
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = borrowRequest.InitiatedByUserId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowRequestRejected,
-            Title = "Request Rejected",
-            Body = $"Your request for \"{borrowRequest.Listing.Title}\" was rejected.",
+            Title = rejectedText.Title,
+            Body = rejectedText.Body,
             ReferenceType = "BorrowRequest",
-            ReferenceId = borrowRequest.Id
+            ReferenceId = borrowRequest.Id,
+            DeduplicationKey = $"borrow-req-rejected:{borrowRequest.Id:N}"
         });
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -456,21 +468,24 @@ public sealed class BorrowService(
             ? borrowRequest.LenderId
             : borrowRequest.BorrowerId;
 
-        dbContext.Notifications.Add(new Notification
+        var cancelledText = NotificationTemplates.BorrowRequestCancelled(borrowRequest.Listing.Title);
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = counterpartyId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowRequestCancelled,
-            Title = "Request Cancelled",
-            Body = $"A pending request for \"{borrowRequest.Listing.Title}\" was cancelled.",
+            Title = cancelledText.Title,
+            Body = cancelledText.Body,
             ReferenceType = "BorrowRequest",
-            ReferenceId = borrowRequest.Id
+            ReferenceId = borrowRequest.Id,
+            DeduplicationKey = $"borrow-req-cancelled:{borrowRequest.Id:N}"
         });
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -588,21 +603,24 @@ public sealed class BorrowService(
             transaction.Notes = request.Notes.Trim();
         }
 
-        dbContext.Notifications.Add(new Notification
+        var handoverText = NotificationTemplates.BorrowHandedOver(transaction.Listing.Title);
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = transaction.BorrowRequest.BorrowerId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowHandedOver,
-            Title = "Item Handed Over",
-            Body = $"Handover has been recorded for \"{transaction.Listing.Title}\".",
+            Title = handoverText.Title,
+            Body = handoverText.Body,
             ReferenceType = "BorrowTransaction",
-            ReferenceId = transaction.Id
+            ReferenceId = transaction.Id,
+            DeduplicationKey = $"borrow-handover:{transaction.Id:N}"
         });
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -681,21 +699,24 @@ public sealed class BorrowService(
         transaction.Status = BorrowTransactionStatus.ReturnRequested;
         transaction.ReturnRequestedAtUtc = DateTime.UtcNow;
 
-        dbContext.Notifications.Add(new Notification
+        var returnReqText = NotificationTemplates.BorrowReturnRequested(transaction.Listing.Title);
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = transaction.BorrowRequest.LenderId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowReturnRequested,
-            Title = "Return Requested",
-            Body = $"The borrower initiated return for \"{transaction.Listing.Title}\".",
+            Title = returnReqText.Title,
+            Body = returnReqText.Body,
             ReferenceType = "BorrowTransaction",
-            ReferenceId = transaction.Id
+            ReferenceId = transaction.Id,
+            DeduplicationKey = $"borrow-return-req:{transaction.Id:N}"
         });
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -771,21 +792,24 @@ public sealed class BorrowService(
                 : ListingStatus.Completed;
         }
 
-        dbContext.Notifications.Add(new Notification
+        var returnedText = NotificationTemplates.BorrowReturned(transaction.Listing.Title);
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = transaction.BorrowRequest.BorrowerId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowReturned,
-            Title = "Return Confirmed",
-            Body = Truncate($"The return of \"{transaction.Listing.Title}\" has been confirmed.", 500),
+            Title = returnedText.Title,
+            Body = returnedText.Body,
             ReferenceType = "BorrowTransaction",
-            ReferenceId = transaction.Id
+            ReferenceId = transaction.Id,
+            DeduplicationKey = $"borrow-returned:{transaction.Id:N}"
         });
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -854,21 +878,24 @@ public sealed class BorrowService(
             ? transaction.BorrowRequest.LenderId
             : transaction.BorrowRequest.BorrowerId;
 
-        dbContext.Notifications.Add(new Notification
+        var txCancelledText = NotificationTemplates.BorrowTransactionCancelled(transaction.Listing.Title);
+        await notificationDispatcher.StageAsync(new Notification
         {
             UserId = counterpartyId,
             ActorUserId = currentUserId,
             Type = NotificationType.BorrowRequestCancelled,
-            Title = "Transaction Cancelled",
-            Body = Truncate($"The approved transaction for \"{transaction.Listing.Title}\" was cancelled before handover.", 500),
+            Title = txCancelledText.Title,
+            Body = txCancelledText.Body,
             ReferenceType = "BorrowTransaction",
-            ReferenceId = transaction.Id
+            ReferenceId = transaction.Id,
+            DeduplicationKey = $"borrow-tx-cancelled:{transaction.Id:N}"
         });
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -922,15 +949,17 @@ public sealed class BorrowService(
                 }
 
                 transaction.Status = BorrowTransactionStatus.Overdue;
-                dbContext.Notifications.Add(new Notification
+                var overdueText = NotificationTemplates.BorrowOverdue(transaction.Listing.Title);
+                await notificationDispatcher.StageAsync(new Notification
                 {
                     UserId = transaction.BorrowRequest.BorrowerId,
                     ActorUserId = currentUserId,
                     Type = NotificationType.BorrowOverdue,
-                    Title = "Borrowing Overdue",
-                    Body = $"The borrowed item \"{transaction.Listing.Title}\" has been marked as overdue.",
+                    Title = overdueText.Title,
+                    Body = overdueText.Body,
                     ReferenceType = "BorrowTransaction",
-                    ReferenceId = transaction.Id
+                    ReferenceId = transaction.Id,
+                    DeduplicationKey = $"borrow-overdue:{transaction.Id:N}"
                 });
                 break;
 
@@ -947,15 +976,17 @@ public sealed class BorrowService(
                 var disputeCounterpartyId = isBorrower
                     ? transaction.BorrowRequest.LenderId
                     : transaction.BorrowRequest.BorrowerId;
-                dbContext.Notifications.Add(new Notification
+                var disputedText = NotificationTemplates.BorrowDisputed(transaction.Listing.Title);
+                await notificationDispatcher.StageAsync(new Notification
                 {
                     UserId = disputeCounterpartyId,
                     ActorUserId = currentUserId,
                     Type = NotificationType.System,
-                    Title = "Borrowing Disputed",
-                    Body = Truncate($"The transaction for \"{transaction.Listing.Title}\" has been marked as disputed.", 500),
+                    Title = disputedText.Title,
+                    Body = disputedText.Body,
                     ReferenceType = "BorrowTransaction",
-                    ReferenceId = transaction.Id
+                    ReferenceId = transaction.Id,
+                    DeduplicationKey = $"borrow-disputed:{transaction.Id:N}"
                 });
                 break;
 
@@ -973,6 +1004,7 @@ public sealed class BorrowService(
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -1058,12 +1090,13 @@ public sealed class BorrowService(
                     : ListingStatus.Completed;
             }
 
-            AddDisputeResolutionNotifications(
+            var resolvedReturnedText = NotificationTemplates.BorrowDisputeResolvedReturned(transaction.Listing.Title);
+            await AddDisputeResolutionNotificationsAsync(
                 transaction,
                 currentUserId,
                 NotificationType.BorrowReturned,
-                "Dispute Resolved — Item Returned",
-                $"The dispute for \"{transaction.Listing.Title}\" was resolved and marked as returned.");
+                resolvedReturnedText,
+                $"borrow-dispute-resolved:{transaction.Id:N}");
         }
         else
         {
@@ -1074,18 +1107,20 @@ public sealed class BorrowService(
                 transaction.Listing.Status = ListingStatus.Active;
             }
 
-            AddDisputeResolutionNotifications(
+            var resolvedCancelledText = NotificationTemplates.BorrowDisputeResolvedCancelled(transaction.Listing.Title);
+            await AddDisputeResolutionNotificationsAsync(
                 transaction,
                 currentUserId,
                 NotificationType.System,
-                "Dispute Resolved — Transaction Cancelled",
-                $"The dispute for \"{transaction.Listing.Title}\" was resolved and the transaction was cancelled.");
+                resolvedCancelledText,
+                $"borrow-dispute-resolved:{transaction.Id:N}");
         }
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -1095,12 +1130,12 @@ public sealed class BorrowService(
         return await LoadTransactionDtoAsync(transaction.Id, cancellationToken);
     }
 
-    private void AddDisputeResolutionNotifications(
+    private async Task AddDisputeResolutionNotificationsAsync(
         BorrowTransaction transaction,
         Guid actorUserId,
         NotificationType type,
-        string title,
-        string body)
+        NotificationText text,
+        string deduplicationKey)
     {
         var recipients = new[] { transaction.BorrowRequest.BorrowerId, transaction.BorrowRequest.LenderId }
             .Where(id => id != actorUserId)
@@ -1108,15 +1143,16 @@ public sealed class BorrowService(
 
         foreach (var recipientId in recipients)
         {
-            dbContext.Notifications.Add(new Notification
+            await notificationDispatcher.StageAsync(new Notification
             {
                 UserId = recipientId,
                 ActorUserId = actorUserId,
                 Type = type,
-                Title = Truncate(title, 160),
-                Body = Truncate(body, 500),
+                Title = text.Title,
+                Body = text.Body,
                 ReferenceType = "BorrowTransaction",
-                ReferenceId = transaction.Id
+                ReferenceId = transaction.Id,
+                DeduplicationKey = deduplicationKey
             });
         }
     }
@@ -1243,7 +1279,4 @@ public sealed class BorrowService(
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..(maxLength - 3)] + "...";
 }

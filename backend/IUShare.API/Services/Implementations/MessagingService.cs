@@ -17,6 +17,8 @@ public sealed class MessagingService(
     ApplicationDbContext dbContext,
     ICurrentUserContext currentUserContext,
     IChatRealtimeNotifier realtimeNotifier,
+    INotificationDispatcher notificationDispatcher,
+    INotificationRealtimeNotifier notificationRealtimeNotifier,
     IFileStorageService fileStorage,
     IOptions<StorageOptions> storageOptions) : IMessagingService
 {
@@ -286,8 +288,14 @@ public sealed class MessagingService(
             ? conversation.ParticipantUserId
             : conversation.ListingOwnerId;
 
+        var senderName = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == currentUserId)
+            .Select(u => u.FullName)
+            .FirstOrDefaultAsync(cancellationToken);
+
         var preview = BuildPreview(trimmedContent, hasAttachments: false);
-        var notificationTitle = BuildNotificationTitle(conversation.Listing.Title);
+        var notificationText = NotificationTemplates.NewMessage(senderName);
 
         try
         {
@@ -298,16 +306,19 @@ public sealed class MessagingService(
             conversation.OwnerDeletedAtUtc = null;
             conversation.ParticipantDeletedAtUtc = null;
 
-            dbContext.Notifications.Add(new Notification
-            {
-                UserId = recipientId,
-                ActorUserId = currentUserId,
-                Type = NotificationType.NewMessage,
-                Title = notificationTitle,
-                Body = preview,
-                ReferenceType = "Conversation",
-                ReferenceId = conversation.Id
-            });
+            await notificationDispatcher.StageAsync(
+                new Notification
+                {
+                    UserId = recipientId,
+                    ActorUserId = currentUserId,
+                    Type = NotificationType.NewMessage,
+                    Title = notificationText.Title,
+                    Body = notificationText.Body,
+                    ReferenceType = "Conversation",
+                    ReferenceId = conversation.Id,
+                    DeduplicationKey = $"msg:{message.Id:N}"
+                },
+                cancellationToken);
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
@@ -329,6 +340,8 @@ public sealed class MessagingService(
 
             throw;
         }
+
+        await notificationDispatcher.PublishStagedAsync(cancellationToken);
 
         var dto = await LoadMessageDtoByIdAsync(message.Id, cancellationToken);
         await realtimeNotifier.NotifyMessageReceivedAsync(
@@ -449,8 +462,14 @@ public sealed class MessagingService(
                 ? conversation.ParticipantUserId
                 : conversation.ListingOwnerId;
 
+            var senderName = await dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == currentUserId)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync(cancellationToken);
+
             var preview = BuildPreview(trimmedContent, hasAttachments: true);
-            var notificationTitle = BuildNotificationTitle(conversation.Listing.Title);
+            var notificationText = NotificationTemplates.NewMessage(senderName);
 
             await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
@@ -460,19 +479,24 @@ public sealed class MessagingService(
             conversation.OwnerDeletedAtUtc = null;
             conversation.ParticipantDeletedAtUtc = null;
 
-            dbContext.Notifications.Add(new Notification
-            {
-                UserId = recipientId,
-                ActorUserId = currentUserId,
-                Type = NotificationType.NewMessage,
-                Title = notificationTitle,
-                Body = preview,
-                ReferenceType = "Conversation",
-                ReferenceId = conversation.Id
-            });
+            await notificationDispatcher.StageAsync(
+                new Notification
+                {
+                    UserId = recipientId,
+                    ActorUserId = currentUserId,
+                    Type = NotificationType.NewMessage,
+                    Title = notificationText.Title,
+                    Body = notificationText.Body,
+                    ReferenceType = "Conversation",
+                    ReferenceId = conversation.Id,
+                    DeduplicationKey = $"msg:{message.Id:N}"
+                },
+                cancellationToken);
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
+
+            await notificationDispatcher.PublishStagedAsync(cancellationToken);
 
             var dto = await LoadMessageDtoByIdAsync(message.Id, cancellationToken);
             await realtimeNotifier.NotifyMessageReceivedAsync(
@@ -619,10 +643,33 @@ public sealed class MessagingService(
 
         if (markedCount > 0)
         {
+            var markedNotifs = await dbContext.Notifications
+                .Where(n => n.UserId == currentUserId &&
+                            n.Type == NotificationType.NewMessage &&
+                            n.ReferenceType == "Conversation" &&
+                            n.ReferenceId == conversationId &&
+                            !n.IsRead)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(n => n.IsRead, true)
+                        .SetProperty(n => n.ReadAtUtc, utcNow),
+                    cancellationToken);
+
             await realtimeNotifier.NotifyMessagesReadAsync(
                 [participants.ListingOwnerId, participants.ParticipantUserId],
                 new MessagesReadEventDto(conversationId, currentUserId, utcNow, markedCount),
                 cancellationToken);
+
+            if (markedNotifs > 0)
+            {
+                var unreadNotificationCount = await dbContext.Notifications
+                    .AsNoTracking()
+                    .CountAsync(n => n.UserId == currentUserId && !n.IsRead, cancellationToken);
+                await notificationRealtimeNotifier.NotifyUnreadCountAsync(
+                    currentUserId,
+                    unreadNotificationCount,
+                    cancellationToken);
+            }
         }
 
         return new MarkReadResultDto(markedCount, markedCount > 0 ? utcNow : null);
@@ -842,12 +889,6 @@ public sealed class MessagingService(
         }
 
         return content.Length > 120 ? content[..117] + "..." : content;
-    }
-
-    private static string BuildNotificationTitle(string listingTitle)
-    {
-        var title = $"New message about {listingTitle}";
-        return title.Length > 160 ? title[..157] + "..." : title;
     }
 
     private async Task<ConversationDto> LoadConversationDtoAsync(

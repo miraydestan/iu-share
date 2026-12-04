@@ -52,6 +52,10 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
         builder.Property(n => n.ReferenceId)
             .HasColumnName("reference_id");
 
+        builder.Property(n => n.DeduplicationKey)
+            .HasColumnName("deduplication_key")
+            .HasMaxLength(160);
+
         builder.Property(n => n.IsRead)
             .HasColumnName("is_read")
             .HasDefaultValue(false)
@@ -59,6 +63,10 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 
         builder.Property(n => n.ReadAtUtc)
             .HasColumnName("read_at_utc")
+            .HasColumnType("timestamp with time zone");
+
+        builder.Property(n => n.PushSentAtUtc)
+            .HasColumnName("push_sent_at_utc")
             .HasColumnType("timestamp with time zone");
 
         builder.Property(n => n.CreatedAtUtc)
@@ -88,5 +96,10 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
         builder.HasIndex(n => n.ActorUserId)
             .HasFilter("actor_user_id IS NOT NULL")
             .HasDatabaseName("ix_notifications_actor_user_id");
+
+        builder.HasIndex(n => new { n.UserId, n.DeduplicationKey })
+            .IsUnique()
+            .HasFilter("deduplication_key IS NOT NULL")
+            .HasDatabaseName("uq_notifications_user_deduplication_key");
     }
 }

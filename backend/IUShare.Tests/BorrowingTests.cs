@@ -269,7 +269,7 @@ public sealed class BorrowingTests(PostgresTestFixture fixture)
         Assert.Equal(HttpStatusCode.OK, disputeResp1.StatusCode);
 
         var ownerNotifs = await ownerClient.GetFromJsonAsync<PagedResponse<NotificationDto>>("/api/notifications", PostgresTestFixture.JsonOptions);
-        Assert.Contains(ownerNotifs!.Items, n => n.ReferenceId == approval1.Transaction.Id && n.Title == "Borrowing Disputed");
+        Assert.Contains(ownerNotifs!.Items, n => n.ReferenceId == approval1.Transaction.Id && n.Title == "Anlaşmazlık bildirildi");
 
         // Borrower cannot unilaterally resolve dispute -> 403
         var borrowerResolve = await borrowerClient.PostAsJsonAsync(
