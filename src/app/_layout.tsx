@@ -16,7 +16,10 @@ import { FavoritesProvider } from '@/context/favorites-context';
 import { MessagingProvider } from '@/context/messaging-context';
 import { NotificationsProvider, useNotifications } from '@/context/notifications-context';
 import { configureForegroundNotificationHandler } from '@/services/push-notifications';
-import { resolveNotificationNavigationTarget } from '@/utils/notification-navigation';
+import {
+  extractNotificationResponsePayload,
+  NotificationResponseGate,
+} from '@/utils/notification-navigation';
 
 SplashScreen.preventAutoHideAsync();
 configureForegroundNotificationHandler();
@@ -24,32 +27,24 @@ configureForegroundNotificationHandler();
 function RootNavigator() {
   const { isAuthenticated, isInitializing } = useAuth();
   const { markAsRead } = useNotifications();
-  const handledNotificationIdsRef = useRef<Set<string>>(new Set());
-  const pendingResponseRef = useRef<Notifications.NotificationResponse | null>(null);
+  const responseGateRef = useRef<NotificationResponseGate<Notifications.NotificationResponse>>(
+    new NotificationResponseGate()
+  );
+  const isNavigationReady = !isInitializing && isAuthenticated;
 
   const navigateFromNotificationResponse = useCallback(
-    (response: Notifications.NotificationResponse | null) => {
-      if (!response) return;
-      const identifier = response.notification.request.identifier;
-      if (handledNotificationIdsRef.current.has(identifier)) {
-        return;
-      }
-      handledNotificationIdsRef.current.add(identifier);
-
+    (response: Notifications.NotificationResponse) => {
       const data = response.notification.request.content.data as
         | Record<string, unknown>
         | undefined;
-      const notificationId =
-        typeof data?.notificationId === 'string' ? data.notificationId : null;
+      const { notificationId, target } = extractNotificationResponsePayload(
+        response.notification.request.identifier,
+        data
+      );
+
       if (notificationId) {
         void markAsRead(notificationId).catch(() => {});
       }
-
-      const target = resolveNotificationNavigationTarget({
-        type: typeof data?.type === 'string' ? data.type : null,
-        referenceType: typeof data?.referenceType === 'string' ? data.referenceType : null,
-        referenceId: typeof data?.referenceId === 'string' ? data.referenceId : null,
-      });
 
       requestAnimationFrame(() => {
         router.push(target as Parameters<typeof router.push>[0]);
@@ -64,34 +59,32 @@ function RootNavigator() {
     // Cold-start tap handling
     const lastResponse = Notifications.getLastNotificationResponse();
     if (lastResponse) {
-      if (!isInitializing && isAuthenticated) {
-        navigateFromNotificationResponse(lastResponse);
-      } else {
-        pendingResponseRef.current = lastResponse;
-      }
+      responseGateRef.current.submit(
+        lastResponse.notification.request.identifier,
+        lastResponse,
+        isNavigationReady,
+        navigateFromNotificationResponse
+      );
     }
 
     // Foreground & background tap listener
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      if (!isInitializing && isAuthenticated) {
-        navigateFromNotificationResponse(response);
-      } else {
-        pendingResponseRef.current = response;
-      }
+      responseGateRef.current.submit(
+        response.notification.request.identifier,
+        response,
+        isNavigationReady,
+        navigateFromNotificationResponse
+      );
     });
 
     return () => {
       sub.remove();
     };
-  }, [isAuthenticated, isInitializing, navigateFromNotificationResponse]);
+  }, [isNavigationReady, navigateFromNotificationResponse]);
 
   useEffect(() => {
-    if (!isInitializing && isAuthenticated && pendingResponseRef.current) {
-      const pending = pendingResponseRef.current;
-      pendingResponseRef.current = null;
-      navigateFromNotificationResponse(pending);
-    }
-  }, [isAuthenticated, isInitializing, navigateFromNotificationResponse]);
+    responseGateRef.current.flush(isNavigationReady, navigateFromNotificationResponse);
+  }, [isNavigationReady, navigateFromNotificationResponse]);
 
   if (isInitializing) {
     return (

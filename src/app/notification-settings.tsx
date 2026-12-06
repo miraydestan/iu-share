@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -18,6 +20,10 @@ import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useNotifications } from '@/context/notifications-context';
 import { getErrorMessage } from '@/services/api-error';
 import { notificationService } from '@/services/notification-service';
+import {
+  type DevLocalNotificationKind,
+  scheduleDevTestLocalNotificationAsync,
+} from '@/services/push-notifications';
 import type {
   NotificationPreferencesDto,
   UpdateNotificationPreferencesRequest,
@@ -70,6 +76,12 @@ export default function NotificationSettingsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [testReferenceId, setTestReferenceId] = useState('');
+  const [isSchedulingTest, setIsSchedulingTest] = useState(false);
+  const [devTestFeedback, setDevTestFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   const loadPreferences = useCallback(async () => {
     setIsLoading(true);
@@ -133,6 +145,37 @@ export default function NotificationSettingsScreen() {
       router.back();
     } else {
       router.replace('/notifications');
+    }
+  };
+
+  const handleScheduleDevTest = async (kind: DevLocalNotificationKind) => {
+    if (!__DEV__ || Platform.OS !== 'ios' || isSchedulingTest) {
+      return;
+    }
+
+    setIsSchedulingTest(true);
+    setDevTestFeedback(null);
+    try {
+      const { payload } = await scheduleDevTestLocalNotificationAsync({
+        kind,
+        referenceId: testReferenceId,
+        delaySeconds: 3,
+      });
+
+      const typeLabel =
+        payload.data.referenceType === 'Conversation'
+          ? 'Mesaj bildirimi (Conversation)'
+          : 'İlan bildirimi (Listing)';
+      setDevTestFeedback({
+        kind: 'success',
+        message: `${typeLabel} planlandı. ${payload.delaySeconds} saniye sonra gönderilecek.`,
+      });
+    } catch (err) {
+      const message = getErrorMessage(err, 'Yerel test bildirimi planlanamadı.');
+      setDevTestFeedback({ kind: 'error', message });
+      Alert.alert('Bildirim Planlanamadı', message);
+    } finally {
+      setIsSchedulingTest(false);
     }
   };
 
@@ -210,6 +253,54 @@ export default function NotificationSettingsScreen() {
               );
             })}
           </View>
+
+          {__DEV__ && Platform.OS === 'ios' && (
+            <View style={styles.devCard}>
+              <Text style={styles.devCardTitle}>iOS Geliştirici Bildirim Testi</Text>
+              <Text style={styles.devCardDescription}>
+                Deep link yönlendirmesini test etmek için gerçek bir Conversation ID veya Listing ID
+                girin. Seçilen bildirim 3 saniye sonra yerel olarak gönderilir; uygulamayı açık,
+                arka planda veya kapalı durumda test edebilirsiniz.
+              </Text>
+
+              <TextInput
+                value={testReferenceId}
+                onChangeText={setTestReferenceId}
+                placeholder="Gerçek Conversation ID veya Listing ID"
+                placeholderTextColor={BrandColors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.devInput}
+              />
+
+              <View style={styles.devButtonGroup}>
+                <TouchableOpacity
+                  style={[styles.devButton, isSchedulingTest && styles.devButtonDisabled]}
+                  disabled={isSchedulingTest}
+                  onPress={() => void handleScheduleDevTest('conversation')}>
+                  <Text style={styles.devButtonText}>Mesaj Bildirimi Gönder (3 sn)</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.devButtonSecondary, isSchedulingTest && styles.devButtonDisabled]}
+                  disabled={isSchedulingTest}
+                  onPress={() => void handleScheduleDevTest('listing')}>
+                  <Text style={styles.devButtonSecondaryText}>İlan Bildirimi Gönder (3 sn)</Text>
+                </TouchableOpacity>
+              </View>
+
+              {devTestFeedback && (
+                <Text
+                  style={
+                    devTestFeedback.kind === 'error'
+                      ? styles.devFeedbackError
+                      : styles.devFeedbackSuccess
+                  }>
+                  {devTestFeedback.message}
+                </Text>
+              )}
+            </View>
+          )}
         </ScrollView>
       )}
     </View>
@@ -327,5 +418,77 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: BrandFonts.semibold,
     color: BrandColors.onPrimary,
+  },
+  devCard: {
+    backgroundColor: BrandColors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: BrandColors.border,
+    padding: 16,
+    gap: 12,
+  },
+  devCardTitle: {
+    fontSize: 15,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.text,
+  },
+  devCardDescription: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: BrandColors.textMuted,
+  },
+  devInput: {
+    borderWidth: 1,
+    borderColor: BrandColors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: BrandColors.text,
+    backgroundColor: BrandColors.background,
+  },
+  devButtonGroup: {
+    gap: 8,
+  },
+  devButton: {
+    backgroundColor: BrandColors.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+  },
+  devButtonSecondary: {
+    backgroundColor: BrandColors.accentSoft,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#F7D7B5',
+  },
+  devButtonDisabled: {
+    opacity: 0.6,
+  },
+  devButtonText: {
+    fontSize: 13,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.onPrimary,
+  },
+  devButtonSecondaryText: {
+    fontSize: 13,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.accentText,
+  },
+  devFeedbackSuccess: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.success,
+  },
+  devFeedbackError: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.danger,
   },
 });

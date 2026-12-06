@@ -61,3 +61,72 @@ export function resolveNotificationNavigationTarget(
 
   return { pathname: '/notifications' };
 }
+
+export interface NotificationResponsePayload {
+  identifier: string;
+  notificationId: string | null;
+  target: NotificationNavigationTarget;
+}
+
+/**
+ * Extracts notificationId and resolves the Expo Router target from a raw Expo notification response.
+ */
+export function extractNotificationResponsePayload(
+  identifier: string,
+  data: Record<string, unknown> | undefined
+): NotificationResponsePayload {
+  const notificationId =
+    typeof data?.notificationId === 'string' && data.notificationId.trim().length > 0
+      ? data.notificationId.trim()
+      : null;
+
+  return {
+    identifier,
+    notificationId,
+    target: resolveNotificationNavigationTarget({
+      type: typeof data?.type === 'string' ? data.type : null,
+      referenceType: typeof data?.referenceType === 'string' ? data.referenceType : null,
+      referenceId: typeof data?.referenceId === 'string' ? data.referenceId : null,
+    }),
+  };
+}
+
+/**
+ * Coordinates cold-start, background, and foreground notification taps:
+ * deduplicates by identifier and queues responses received before auth initialization completes.
+ */
+export class NotificationResponseGate<T> {
+  private readonly handledIds = new Set<string>();
+  private pending: { identifier: string; response: T } | null = null;
+
+  public submit(
+    identifier: string,
+    response: T,
+    isReady: boolean,
+    onHandle: (response: T) => void
+  ): boolean {
+    if (this.handledIds.has(identifier)) {
+      return false;
+    }
+
+    if (!isReady) {
+      this.pending = { identifier, response };
+      return false;
+    }
+
+    this.pending = null;
+    this.handledIds.add(identifier);
+    onHandle(response);
+    return true;
+  }
+
+  public flush(isReady: boolean, onHandle: (response: T) => void): boolean {
+    if (!isReady || !this.pending) {
+      return false;
+    }
+
+    const { identifier, response } = this.pending;
+    this.pending = null;
+    return this.submit(identifier, response, true, onHandle);
+  }
+}

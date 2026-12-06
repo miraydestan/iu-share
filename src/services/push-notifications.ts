@@ -1,23 +1,41 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { AndroidImportance } from 'expo-notifications';
+import {
+  AndroidImportance,
+  IosAuthorizationStatus,
+  SchedulableTriggerInputTypes,
+} from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { BrandColors } from '@/constants/theme';
 import { notificationService } from '@/services/notification-service';
 import {
+  type DevLocalNotificationInput,
+  type DevLocalNotificationKind,
+  type DevLocalNotificationPayload,
+  ensurePushPermission,
+  InstallationIdProvider,
   PushRegistrationCoordinator,
   type PushRegistrationResult,
   type PushRegistrationStatus,
   type PushRegistrationTrigger,
+  scheduleDevLocalNotificationWithDeps,
 } from '@/services/push-registration-core';
 import type { PushPlatform } from '@/types/api';
 
-export type { PushRegistrationResult, PushRegistrationStatus, PushRegistrationTrigger };
+export type {
+  DevLocalNotificationInput,
+  DevLocalNotificationKind,
+  DevLocalNotificationPayload,
+  PushRegistrationResult,
+  PushRegistrationStatus,
+  PushRegistrationTrigger,
+};
 
 const STORED_PUSH_TOKEN_KEY = 'vefalas_expo_push_token';
+const STORED_INSTALLATION_ID_KEY = 'vefalas_push_installation_id';
 const NATIVE_SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
 };
@@ -53,6 +71,58 @@ async function deleteStoredPushTokenAsync(): Promise<void> {
   }
 }
 
+const installationIdProvider = new InstallationIdProvider({
+  getStoredId: async () => {
+    if (Platform.OS === 'web') return null;
+    try {
+      return await SecureStore.getItemAsync(STORED_INSTALLATION_ID_KEY, NATIVE_SECURE_STORE_OPTIONS);
+    } catch {
+      return null;
+    }
+  },
+  setStoredId: async (id: string) => {
+    if (Platform.OS === 'web') return;
+    try {
+      await SecureStore.setItemAsync(STORED_INSTALLATION_ID_KEY, id, NATIVE_SECURE_STORE_OPTIONS);
+    } catch {
+      // Ignore secure store persistence errors; in-memory installation ID remains active for this session.
+    }
+  },
+});
+
+async function resolveDeviceIdAsync(): Promise<string | null> {
+  // On iOS, osInternalBuildId is the OS build number and modelId is the hardware model; neither is unique per device.
+  // Use a persistent SecureStore installation UUID on iOS while keeping Android's existing deviceId behavior intact.
+  if (Platform.OS === 'ios') {
+    return installationIdProvider.getOrCreateId();
+  }
+  return Device.osInternalBuildId ?? Device.modelId ?? null;
+}
+
+async function ensureNotificationPermissionAsync(): Promise<boolean> {
+  return ensurePushPermission({
+    platform: Platform.OS,
+    getPermissions: async () => {
+      const res = await Notifications.getPermissionsAsync();
+      return {
+        status: res.status,
+        granted: res.granted,
+        canAskAgain: res.canAskAgain,
+        isProvisionalIos: res.ios?.status === IosAuthorizationStatus.PROVISIONAL,
+      };
+    },
+    requestPermissions: async (options) => {
+      const res = await Notifications.requestPermissionsAsync(options);
+      return {
+        status: res.status,
+        granted: res.granted,
+        canAskAgain: res.canAskAgain,
+        isProvisionalIos: res.ios?.status === IosAuthorizationStatus.PROVISIONAL,
+      };
+    },
+  });
+}
+
 const coordinator = new PushRegistrationCoordinator({
   isSupportedEnvironment: () => {
     if (Platform.OS === 'web' || !Device.isDevice) {
@@ -65,15 +135,7 @@ const coordinator = new PushRegistrationCoordinator({
     return null;
   },
   ensureChannels: ensureAndroidNotificationChannelsAsync,
-  ensurePermission: async () => {
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-    return finalStatus === 'granted';
-  },
+  ensurePermission: ensureNotificationPermissionAsync,
   getProjectId: resolveEasProjectId,
   fetchExpoPushToken: async (projectId) => {
     const tokenResult = await Notifications.getExpoPushTokenAsync({ projectId });
@@ -82,7 +144,7 @@ const coordinator = new PushRegistrationCoordinator({
   registerTokenWithBackend: async (expoPushToken) => {
     const appVersion = Constants.expoConfig?.version ?? null;
     const deviceName = Device.deviceName ?? Device.modelName ?? null;
-    const deviceId = Device.osInternalBuildId ?? Device.modelId ?? null;
+    const deviceId = await resolveDeviceIdAsync();
 
     await notificationService.registerPushToken({
       expoPushToken,
@@ -279,4 +341,35 @@ export function subscribeToPushTokenUpdates(
   return () => {
     sub.remove();
   };
+}
+
+/**
+ * Schedules a 3-second delayed local notification for iOS deep-link testing.
+ * Strictly guarded by `__DEV__` and `Platform.OS === 'ios'`; never schedules in production.
+ */
+export async function scheduleDevTestLocalNotificationAsync(
+  input: DevLocalNotificationInput
+): Promise<{ identifier: string; payload: DevLocalNotificationPayload }> {
+  if (!__DEV__) {
+    throw new Error('Yerel test bildirimi yalnızca geliştirme (__DEV__) ortamında kullanılabilir.');
+  }
+
+  return scheduleDevLocalNotificationWithDeps(input, {
+    isDev: __DEV__,
+    platform: Platform.OS,
+    ensurePermission: ensureNotificationPermissionAsync,
+    schedule: (payload) =>
+      Notifications.scheduleNotificationAsync({
+        content: {
+          title: payload.title,
+          body: payload.body,
+          sound: payload.sound,
+          data: payload.data,
+        },
+        trigger: {
+          type: SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds: payload.delaySeconds,
+        },
+      }),
+  });
 }

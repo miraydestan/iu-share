@@ -12,7 +12,11 @@ import {
   DELETE_ALL_SUCCESS_MESSAGE,
   requestDeleteAllNotifications,
 } from '../../utils/notification-delete-all.ts';
-import { resolveNotificationNavigationTarget } from '../../utils/notification-navigation.ts';
+import {
+  extractNotificationResponsePayload,
+  NotificationResponseGate,
+  resolveNotificationNavigationTarget,
+} from '../../utils/notification-navigation.ts';
 import { SignalRChatClient } from '../signalr-client-core.ts';
 
 function makeJwt(expUnixSeconds) {
@@ -247,4 +251,69 @@ test('requestDeleteAllNotifications shows Turkish confirmation, preserves state 
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(errorTransitions, [true, false]);
   assert.equal(errorResults.length, 1);
+});
+
+test('extractNotificationResponsePayload parses notificationId and resolves deep link target safely', () => {
+  const parsed = extractNotificationResponsePayload('resp-1', {
+    notificationId: '  notif-99  ',
+    type: 'NewMessage',
+    referenceType: 'Conversation',
+    referenceId: 'conv-42',
+  });
+
+  assert.deepEqual(parsed, {
+    identifier: 'resp-1',
+    notificationId: 'notif-99',
+    target: { pathname: '/chat/[id]', params: { id: 'conv-42' } },
+  });
+
+  const fallback = extractNotificationResponsePayload('resp-2', undefined);
+  assert.deepEqual(fallback, {
+    identifier: 'resp-2',
+    notificationId: null,
+    target: { pathname: '/notifications' },
+  });
+
+  // NewListing without Listing referenceId falls back to /(tabs)/home
+  const newListingHome = extractNotificationResponsePayload('resp-3', {
+    type: 'NewListing',
+  });
+  assert.deepEqual(newListingHome.target, { pathname: '/(tabs)/home' });
+});
+
+test('NotificationResponseGate queues responses before auth is ready, flushes after login, and deduplicates identifiers', () => {
+  const gate = new NotificationResponseGate();
+  const handled = [];
+
+  // Cold-start or unauthenticated tap -> queued, not navigated yet
+  const handledImmediately = gate.submit(
+    'cold-1',
+    { target: '/chat/1' },
+    false,
+    (resp) => handled.push(resp)
+  );
+  assert.equal(handledImmediately, false);
+  assert.equal(handled.length, 0);
+
+  // Flushing while still unauthenticated does nothing
+  assert.equal(gate.flush(false, (resp) => handled.push(resp)), false);
+  assert.equal(handled.length, 0);
+
+  // Once authenticated/initialized, flush delivers the queued response
+  assert.equal(gate.flush(true, (resp) => handled.push(resp)), true);
+  assert.deepEqual(handled, [{ target: '/chat/1' }]);
+
+  // Duplicate identifier (e.g. effect re-run) is ignored
+  assert.equal(
+    gate.submit('cold-1', { target: '/chat/1' }, true, (resp) => handled.push(resp)),
+    false
+  );
+  assert.equal(handled.length, 1);
+
+  // Subsequent foreground/background tap while authenticated navigates immediately
+  assert.equal(
+    gate.submit('fg-2', { target: '/listing/9' }, true, (resp) => handled.push(resp)),
+    true
+  );
+  assert.deepEqual(handled, [{ target: '/chat/1' }, { target: '/listing/9' }]);
 });
