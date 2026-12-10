@@ -501,7 +501,8 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
         {
             var effectiveConfiguration = serviceProvider.GetService<IConfiguration>() ?? configuration;
-            var connectionString = effectiveConfiguration.GetConnectionString("DefaultConnection");
+            var rawConnectionString = effectiveConfiguration.GetConnectionString("DefaultConnection");
+            var connectionString = PostgresConnectionStringNormalizer.Normalize(rawConnectionString);
 
             if (!string.IsNullOrWhiteSpace(connectionString))
             {
