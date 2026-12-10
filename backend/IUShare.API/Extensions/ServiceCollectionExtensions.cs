@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Azure.Storage.Blobs;
 using IUShare.API.Authentication;
 using IUShare.API.Data;
 using IUShare.API.Models;
@@ -431,7 +432,36 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
 
         services.TryAddSingleton<ISignalRRateLimiter, SignalRRateLimiter>();
-        services.TryAddSingleton<IFileStorageService, LocalFileStorageService>();
+        services.TryAddSingleton<BlobServiceClient>(serviceProvider =>
+        {
+            var storageOptions = serviceProvider.GetRequiredService<IOptions<StorageOptions>>().Value;
+            if (string.IsNullOrWhiteSpace(storageOptions.AzureBlobConnectionString))
+            {
+                throw new InvalidOperationException(
+                    "Storage:AzureBlobConnectionString must be configured when using AzureBlob storage.");
+            }
+
+            return new BlobServiceClient(storageOptions.AzureBlobConnectionString);
+        });
+        services.TryAddSingleton<LocalFileStorageService>();
+        services.TryAddSingleton<AzureBlobStorageService>();
+        services.TryAddSingleton<IFileStorageService>(serviceProvider =>
+        {
+            var storageOptions = serviceProvider.GetRequiredService<IOptions<StorageOptions>>().Value;
+
+            if (string.Equals(storageOptions.Provider, StorageOptions.AzureBlobProvider, StringComparison.OrdinalIgnoreCase))
+            {
+                return serviceProvider.GetRequiredService<AzureBlobStorageService>();
+            }
+
+            if (string.Equals(storageOptions.Provider, StorageOptions.LocalProvider, StringComparison.OrdinalIgnoreCase))
+            {
+                return serviceProvider.GetRequiredService<LocalFileStorageService>();
+            }
+
+            throw new InvalidOperationException(
+                $"Storage:Provider '{storageOptions.Provider}' is not supported.");
+        });
         services.TryAddSingleton<INotificationWorkSignal, NotificationWorkSignal>();
         services.TryAddSingleton<NotificationFanoutProcessor>();
         services.TryAddSingleton<PushOutboxProcessor>();

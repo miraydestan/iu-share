@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 namespace IUShare.API.Options;
@@ -6,10 +7,19 @@ public sealed class StorageOptions
 {
     public const string SectionName = "Storage";
     public const string LocalProvider = "Local";
+    public const string AzureBlobProvider = "AzureBlob";
 
     public string Provider { get; set; } = LocalProvider;
 
     public string LocalRootPath { get; set; } = "storage";
+
+    /// <summary>
+    /// Azure Blob Storage connection string supplied via environment variables, User Secrets,
+    /// or Azure Container Apps secrets. Never hardcode in appsettings.json.
+    /// </summary>
+    public string? AzureBlobConnectionString { get; set; }
+
+    public string ContainerName { get; set; } = string.Empty;
 
     public long MaxListingImageBytes { get; set; } = 5 * 1024 * 1024;
 
@@ -20,22 +30,39 @@ public sealed class StorageOptions
     public int MaxAttachmentsPerMessage { get; set; } = 4;
 }
 
-public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
+public sealed partial class StorageOptionsValidator : IValidateOptions<StorageOptions>
 {
     public ValidateOptionsResult Validate(string? name, StorageOptions options)
     {
         var failures = new List<string>();
 
-        if (!string.Equals(options.Provider, StorageOptions.LocalProvider, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(options.Provider, StorageOptions.LocalProvider, StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(options.LocalRootPath))
+            {
+                failures.Add("Storage:LocalRootPath must not be empty.");
+            }
+        }
+        else if (string.Equals(options.Provider, StorageOptions.AzureBlobProvider, StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(options.AzureBlobConnectionString))
+            {
+                failures.Add("Storage:AzureBlobConnectionString is required when Storage:Provider is 'AzureBlob'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(options.ContainerName) ||
+                !ValidContainerNameRegex().IsMatch(options.ContainerName))
+            {
+                failures.Add(
+                    "Storage:ContainerName must be 3-63 characters long, contain only lowercase letters, numbers, " +
+                    "and single hyphens, and start and end with a letter or number.");
+            }
+        }
+        else
         {
             failures.Add(
-                $"Storage:Provider '{options.Provider}' is not configured in this build. " +
-                $"Use '{StorageOptions.LocalProvider}' or register a cloud storage provider implementation.");
-        }
-
-        if (string.IsNullOrWhiteSpace(options.LocalRootPath))
-        {
-            failures.Add("Storage:LocalRootPath must not be empty.");
+                $"Storage:Provider '{options.Provider}' is not supported. " +
+                $"Use '{StorageOptions.LocalProvider}' or '{StorageOptions.AzureBlobProvider}'.");
         }
 
         if (options.MaxListingImageBytes is < 1024 or > 25 * 1024 * 1024)
@@ -62,4 +89,7 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
             ? ValidateOptionsResult.Fail(failures)
             : ValidateOptionsResult.Success;
     }
+
+    [GeneratedRegex("^[a-z0-9](?!.*--)[a-z0-9-]{1,61}[a-z0-9]$", RegexOptions.CultureInvariant)]
+    private static partial Regex ValidContainerNameRegex();
 }
