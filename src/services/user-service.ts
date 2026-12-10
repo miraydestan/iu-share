@@ -28,6 +28,10 @@ export const userService = {
     return apiClient.delete<UserProfileDto>('/api/users/me/avatar');
   },
 
+  deleteCurrentAccount(): Promise<void> {
+    return apiClient.delete<void>('/api/users/me');
+  },
+
   getPublicProfile(userId: string): Promise<PublicUserProfileDto> {
     return apiClient.get<PublicUserProfileDto>(`/api/users/${userId}`);
   },

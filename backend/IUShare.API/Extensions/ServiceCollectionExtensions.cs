@@ -465,6 +465,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<INotificationWorkSignal, NotificationWorkSignal>();
         services.TryAddSingleton<NotificationFanoutProcessor>();
         services.TryAddSingleton<PushOutboxProcessor>();
+        services.TryAddSingleton<MediaDeletionProcessor>();
         services.TryAddScoped<IChatRealtimeNotifier, SignalRChatRealtimeNotifier>();
         services.TryAddScoped<INotificationRealtimeNotifier, SignalRNotificationRealtimeNotifier>();
 

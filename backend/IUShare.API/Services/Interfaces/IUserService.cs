@@ -19,6 +19,8 @@ public interface IUserService
     Task<UserProfileDto> DeleteCurrentUserAvatarAsync(
         CancellationToken cancellationToken = default);
 
+    Task DeleteCurrentAccountAsync(CancellationToken cancellationToken = default);
+
     Task<PublicUserProfileDto> GetPublicProfileAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

@@ -11,6 +11,7 @@ namespace IUShare.API.Services.Implementations;
 public sealed class NotificationDeliveryWorker(
     NotificationFanoutProcessor fanoutProcessor,
     PushOutboxProcessor outboxProcessor,
+    MediaDeletionProcessor mediaDeletionProcessor,
     INotificationWorkSignal workSignal,
     TimeProvider timeProvider,
     IOptions<NotificationDeliveryOptions> deliveryOptions,
@@ -47,6 +48,8 @@ public sealed class NotificationDeliveryWorker(
                     didWork |= await outboxProcessor.ProcessBatchAsync(stoppingToken) > 0;
                     didWork |= await outboxProcessor.ProcessReceiptsAsync(stoppingToken) > 0;
                 }
+
+                didWork |= await mediaDeletionProcessor.ProcessDueBatchAsync(stoppingToken) > 0;
 
                 if (timeProvider.GetUtcNow() >= nextPurgeAt)
                 {

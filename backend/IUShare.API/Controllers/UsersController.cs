@@ -82,6 +82,22 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     }
 
     /// <summary>
+    /// Permanently deletes and anonymizes the current authenticated user's account,
+    /// revokes all active tokens, removes personal/device records, archives owned listings,
+    /// and cleans up user-owned media files while preserving other users' conversation history.
+    /// </summary>
+    [HttpDelete("me")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> DeleteCurrentAccount(CancellationToken cancellationToken)
+    {
+        await userService.DeleteCurrentAccountAsync(cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
     /// Gets a student's public profile without exposing email or internal account fields.
     /// </summary>
     [HttpGet("{id:guid}")]

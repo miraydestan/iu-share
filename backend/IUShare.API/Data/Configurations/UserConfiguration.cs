@@ -118,6 +118,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasColumnName("last_login_at_utc")
             .HasColumnType("timestamp with time zone");
 
+        builder.Property(u => u.DeletedAtUtc)
+            .HasColumnName("deleted_at_utc")
+            .HasColumnType("timestamp with time zone");
+
         builder.Property(u => u.CreatedAtUtc)
             .HasColumnName("created_at_utc")
             .HasColumnType("timestamp with time zone")

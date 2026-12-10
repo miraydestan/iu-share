@@ -17,8 +17,11 @@ public sealed class UserService(
     ApplicationDbContext dbContext,
     ICurrentUserContext currentUserContext,
     IFileStorageService fileStorage,
-    IOptions<StorageOptions> storageOptions) : IUserService
+    IOptions<StorageOptions> storageOptions,
+    TimeProvider? timeProvider = null,
+    MediaDeletionProcessor? mediaDeletionProcessor = null) : IUserService
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     public async Task<UserProfileDto> GetCurrentProfileAsync(CancellationToken cancellationToken = default)
     {
         var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
@@ -138,6 +141,219 @@ public sealed class UserService(
         }
 
         return MapToProfileDto(user);
+    }
+
+    public async Task DeleteCurrentAccountAsync(CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var storageKeysToDelete = new HashSet<string>(StringComparer.Ordinal);
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        // Acquire the users row lock first (matching MessagingService's users -> conversations lock order)
+        // so concurrent account deletion and message sends serialize cleanly without deadlocking.
+        var user = dbContext.Database.IsNpgsql()
+            ? await dbContext.Users
+                .FromSqlInterpolated($"SELECT * FROM users WHERE id = {currentUserId} FOR UPDATE")
+                .FirstOrDefaultAsync(cancellationToken)
+            : await dbContext.Users
+                .FirstOrDefaultAsync(u => u.Id == currentUserId, cancellationToken);
+
+        if (user is null || !user.IsActive || user.DeletedAtUtc is not null)
+        {
+            throw new UnauthorizedException("User account is inactive or already deleted.");
+        }
+
+        if (MediaStoragePaths.TryExtractAvatarStorageKeyForUser(currentUserId, user.AvatarUrl, out var avatarKey))
+        {
+            storageKeysToDelete.Add(avatarKey);
+        }
+
+        var ownedListingIds = await dbContext.Listings
+            .Where(l => l.OwnerId == currentUserId)
+            .Select(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        if (ownedListingIds.Count > 0)
+        {
+            var listingImages = await dbContext.ListingImages
+                .Where(li => ownedListingIds.Contains(li.ListingId))
+                .ToListAsync(cancellationToken);
+
+            foreach (var image in listingImages)
+            {
+                if (!string.IsNullOrWhiteSpace(image.StorageKey))
+                {
+                    storageKeysToDelete.Add(image.StorageKey);
+                }
+            }
+
+            if (listingImages.Count > 0)
+            {
+                dbContext.ListingImages.RemoveRange(listingImages);
+            }
+
+            await dbContext.Favorites
+                .Where(f => ownedListingIds.Contains(f.ListingId))
+                .ExecuteDeleteAsync(cancellationToken);
+
+            await dbContext.Listings
+                .Where(l => l.OwnerId == currentUserId)
+                .ExecuteUpdateAsync(
+                    s => s
+                        .SetProperty(l => l.Status, ListingStatus.Archived)
+                        .SetProperty(l => l.IsDeleted, true)
+                        .SetProperty(l => l.DeletedAtUtc, utcNow)
+                        .SetProperty(l => l.UpdatedAtUtc, utcNow),
+                    cancellationToken);
+        }
+
+        await dbContext.Favorites
+            .Where(f => f.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await dbContext.BorrowRequests
+            .Where(br =>
+                (br.BorrowerId == currentUserId || br.LenderId == currentUserId) &&
+                br.Status == BorrowRequestStatus.Pending)
+            .ExecuteUpdateAsync(
+                s => s
+                    .SetProperty(br => br.Status, BorrowRequestStatus.Cancelled)
+                    .SetProperty(br => br.RespondedAtUtc, utcNow)
+                    .SetProperty(br => br.ResponseNote, "Kullanıcı hesabı silindiği için talep iptal edildi.")
+                    .SetProperty(br => br.UpdatedAtUtc, utcNow),
+                cancellationToken);
+
+        // Hide conversations only on the deleted user's side so the other participant keeps their chat history.
+        await dbContext.Conversations
+            .Where(c => c.ListingOwnerId == currentUserId && c.OwnerDeletedAtUtc == null)
+            .ExecuteUpdateAsync(
+                s => s
+                    .SetProperty(c => c.OwnerDeletedAtUtc, utcNow)
+                    .SetProperty(c => c.UpdatedAtUtc, utcNow),
+                cancellationToken);
+
+        await dbContext.Conversations
+            .Where(c => c.ParticipantUserId == currentUserId && c.ParticipantDeletedAtUtc == null)
+            .ExecuteUpdateAsync(
+                s => s
+                    .SetProperty(c => c.ParticipantDeletedAtUtc, utcNow)
+                    .SetProperty(c => c.UpdatedAtUtc, utcNow),
+                cancellationToken);
+
+        await dbContext.UserPushTokens
+            .Where(t => t.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await dbContext.UserNotificationPreferences
+            .Where(p => p.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await dbContext.PushOutbox
+            .Where(m => m.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await dbContext.Notifications
+            .Where(n => n.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await dbContext.Notifications
+            .Where(n => n.ActorUserId == currentUserId)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(n => n.ActorUserId, (Guid?)null),
+                cancellationToken);
+
+        await dbContext.RefreshTokens
+            .Where(rt => rt.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await dbContext.EmailVerificationTokens
+            .Where(t => t.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await dbContext.PasswordResetTokens
+            .Where(t => t.UserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        user.Email = $"deleted-{currentUserId:N}@deleted.vefalas.local";
+        user.FullName = "Silinmiş Kullanıcı";
+        user.PasswordHash = null;
+        user.Faculty = null;
+        user.Department = null;
+        user.Grade = null;
+        user.AvatarUrl = null;
+        user.IsActive = false;
+        user.IsEmailVerified = false;
+        user.EmailVerifiedAtUtc = null;
+        user.IsVerifiedStudent = false;
+        user.FailedLoginCount = 0;
+        user.LockoutEndUtc = null;
+        user.TokenVersion += 1;
+        user.DeletedAtUtc = utcNow;
+
+        var queuedMediaDeletionIds = new List<Guid>(storageKeysToDelete.Count);
+        if (storageKeysToDelete.Count > 0)
+        {
+            var alreadyPendingKeys = await dbContext.MediaDeletionOutbox
+                .AsNoTracking()
+                .Where(m => m.Status == MediaDeletionStatus.Pending && storageKeysToDelete.Contains(m.StorageKey))
+                .Select(m => m.StorageKey)
+                .ToListAsync(cancellationToken);
+
+            var pendingSet = alreadyPendingKeys.ToHashSet(StringComparer.Ordinal);
+            foreach (var storageKey in storageKeysToDelete)
+            {
+                if (pendingSet.Contains(storageKey))
+                {
+                    continue;
+                }
+
+                var item = new MediaDeletionOutboxItem
+                {
+                    Id = Guid.CreateVersion7(),
+                    StorageKey = storageKey,
+                    Status = MediaDeletionStatus.Pending,
+                    AttemptCount = 0,
+                    MaxAttempts = 6,
+                    NextAttemptAtUtc = utcNow
+                };
+                dbContext.MediaDeletionOutbox.Add(item);
+                queuedMediaDeletionIds.Add(item.Id);
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        if (queuedMediaDeletionIds.Count > 0)
+        {
+            if (mediaDeletionProcessor is not null)
+            {
+                try
+                {
+                    await mediaDeletionProcessor.TryProcessItemsAsync(queuedMediaDeletionIds, CancellationToken.None);
+                }
+                catch
+                {
+                    // Outbox items remain Pending in PostgreSQL and will be retried by NotificationDeliveryWorker.
+                }
+            }
+            else
+            {
+                foreach (var storageKey in storageKeysToDelete)
+                {
+                    try
+                    {
+                        await fileStorage.DeleteAsync(storageKey, CancellationToken.None);
+                    }
+                    catch
+                    {
+                        // Best-effort fallback when processor is not provided.
+                    }
+                }
+            }
+        }
     }
 
     private async Task DeleteAvatarFileIfUnreferencedAsync(

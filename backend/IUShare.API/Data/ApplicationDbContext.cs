@@ -40,6 +40,8 @@ public class ApplicationDbContext(
 
     public DbSet<NotificationFanoutJob> NotificationFanoutJobs => Set<NotificationFanoutJob>();
 
+    public DbSet<MediaDeletionOutboxItem> MediaDeletionOutbox => Set<MediaDeletionOutboxItem>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();

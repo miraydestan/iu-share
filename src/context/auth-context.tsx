@@ -46,6 +46,7 @@ interface AuthContextValue {
   updateProfile: (payload: UpdateUserProfileRequest) => Promise<UserProfileDto>;
   uploadAvatar: (image: PickedImageFile) => Promise<UserProfileDto>;
   deleteAvatar: () => Promise<UserProfileDto>;
+  deleteAccount: () => Promise<void>;
   logout: (allDevices?: boolean) => Promise<void>;
 }
 
@@ -198,6 +199,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return updated;
   }, []);
 
+  const deleteAccount = useCallback(async (): Promise<void> => {
+    await userService.deleteCurrentAccount();
+    clearCachedPushRegistration();
+    await tokenStorage.clearTokens();
+    listingsRefreshBus.notifyChanged();
+    setUser(null);
+  }, []);
+
   const logout = useCallback(async (allDevices = false): Promise<void> => {
     try {
       await unregisterDevicePushTokenAsync();
@@ -231,6 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateProfile,
       uploadAvatar,
       deleteAvatar,
+      deleteAccount,
       logout,
     }),
     [
@@ -246,6 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateProfile,
       uploadAvatar,
       deleteAvatar,
+      deleteAccount,
       logout,
     ]
   );

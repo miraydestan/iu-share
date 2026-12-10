@@ -46,7 +46,13 @@ public sealed class MessagingService(
         var listing = await dbContext.Listings
             .AsNoTracking()
             .Where(l => l.Id == request.ListingId && !l.IsDeleted)
-            .Select(l => new { l.Id, l.OwnerId, l.Status })
+            .Select(l => new
+            {
+                l.Id,
+                l.OwnerId,
+                l.Status,
+                OwnerIsActive = l.Owner.IsActive && l.Owner.DeletedAtUtc == null
+            })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("Listing not found.");
 
@@ -64,7 +70,7 @@ public sealed class MessagingService(
 
         if (existingConversation is not null)
         {
-            if (existingConversation.ParticipantDeletedAtUtc.HasValue)
+            if (existingConversation.ParticipantDeletedAtUtc.HasValue && listing.OwnerIsActive)
             {
                 existingConversation.ParticipantDeletedAtUtc = null;
                 await dbContext.SaveChangesAsync(cancellationToken);
@@ -72,6 +78,11 @@ public sealed class MessagingService(
 
             var existingDto = await LoadConversationDtoAsync(existingConversation.Id, currentUserId, cancellationToken);
             return new CreateOrGetConversationResult(existingDto, Created: false);
+        }
+
+        if (!listing.OwnerIsActive)
+        {
+            throw new ConflictException("Bu ilanın sahibi hesabını sildiği için yeni sohbet başlatılamaz.");
         }
 
         if (listing.Status is ListingStatus.Archived or ListingStatus.Cancelled)
@@ -288,6 +299,8 @@ public sealed class MessagingService(
             ? conversation.ParticipantUserId
             : conversation.ListingOwnerId;
 
+        await EnsureRecipientActiveAsync(recipientId, withRowShareLock: false, cancellationToken);
+
         var senderName = await dbContext.Users
             .AsNoTracking()
             .Where(u => u.Id == currentUserId)
@@ -300,6 +313,8 @@ public sealed class MessagingService(
         try
         {
             await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+            await EnsureRecipientActiveAsync(recipientId, withRowShareLock: true, cancellationToken);
 
             dbContext.Messages.Add(message);
             conversation.LastMessageAtUtc = utcNow;
@@ -403,6 +418,11 @@ public sealed class MessagingService(
             }
         }
 
+        var mediaRecipientId = conversation.ListingOwnerId == currentUserId
+            ? conversation.ParticipantUserId
+            : conversation.ListingOwnerId;
+        await EnsureRecipientActiveAsync(mediaRecipientId, withRowShareLock: false, cancellationToken);
+
         // Validate every image (extension, MIME, size, binary magic bytes) before writing anything to storage.
         var validatedFiles = new List<(IFormFile File, ValidatedImageFile Meta)>(files.Count);
         foreach (var file in files)
@@ -472,6 +492,8 @@ public sealed class MessagingService(
             var notificationText = NotificationTemplates.NewMessage(senderName);
 
             await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+            await EnsureRecipientActiveAsync(recipientId, withRowShareLock: true, cancellationToken);
 
             dbContext.Messages.Add(message);
             dbContext.MessageAttachments.AddRange(attachments);
@@ -722,6 +744,39 @@ public sealed class MessagingService(
                 cancellationToken);
 
         return new UnreadCountDto(count);
+    }
+
+    private async Task EnsureRecipientActiveAsync(
+        Guid recipientId,
+        bool withRowShareLock,
+        CancellationToken cancellationToken)
+    {
+        bool isActiveRecipient;
+        if (withRowShareLock && dbContext.Database.IsNpgsql())
+        {
+            isActiveRecipient = await dbContext.Users
+                .FromSqlInterpolated(
+                    $"""
+                    SELECT * FROM users
+                    WHERE id = {recipientId} AND is_active = TRUE AND deleted_at_utc IS NULL
+                    FOR SHARE
+                    """)
+                .AsNoTracking()
+                .AnyAsync(cancellationToken);
+        }
+        else
+        {
+            isActiveRecipient = await dbContext.Users
+                .AsNoTracking()
+                .AnyAsync(
+                    u => u.Id == recipientId && u.IsActive && u.DeletedAtUtc == null,
+                    cancellationToken);
+        }
+
+        if (!isActiveRecipient)
+        {
+            throw new ConflictException("Bu kullanıcı hesabını sildiği için mesaj gönderilemez.");
+        }
     }
 
     private async Task<Conversation> LoadOwnedOrParticipatedConversationAsync(

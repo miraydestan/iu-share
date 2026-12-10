@@ -39,7 +39,8 @@ import { pickImagesFromGallery, type PickedImageFile } from '@/utils/media-picke
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, refreshProfile, updateProfile, uploadAvatar, deleteAvatar, logout } = useAuth();
+  const { user, refreshProfile, updateProfile, uploadAvatar, deleteAvatar, deleteAccount, logout } =
+    useAuth();
   const { totalCount: favoriteCount, refreshFavorites } = useFavorites();
   const { refreshConversations } = useMessaging();
 
@@ -60,6 +61,12 @@ export default function ProfileScreen() {
   const [editError, setEditError] = useState<string | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // Account Deletion Second Confirmation Modal state
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const userId = user?.id;
   const resolvedAvatarUrl = resolveMediaUrl(user?.avatarUrl);
@@ -268,6 +275,54 @@ export default function ProfileScreen() {
         },
       ]
     );
+  };
+
+  const handleRequestDeleteAccount = () => {
+    Alert.alert(
+      'Hesabımı Sil',
+      'Hesabınızı sildiğinizde profiliniz, ilanlarınız, favorileriniz, bildirimleriniz ve tüm aktif oturumlarınız kalıcı olarak silinir. Bu işlem geri alınamaz. Devam etmek istiyor musunuz?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Devam Et',
+          style: 'destructive',
+          onPress: () => {
+            setDeleteConfirmText('');
+            setDeleteError(null);
+            setIsDeleteModalOpen(true);
+          },
+        },
+      ]
+    );
+  };
+
+  const closeDeleteModal = () => {
+    if (isDeletingAccount) return;
+    setIsDeleteModalOpen(false);
+    setDeleteConfirmText('');
+    setDeleteError(null);
+  };
+
+  const isDeleteConfirmed = ['SİL', 'SIL'].includes(deleteConfirmText.trim().toLocaleUpperCase('tr-TR'));
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!isDeleteConfirmed || isDeletingAccount) {
+      return;
+    }
+
+    setDeleteError(null);
+    setIsDeletingAccount(true);
+    try {
+      await deleteAccount();
+      setIsDeleteModalOpen(false);
+      router.replace('/');
+    } catch (err) {
+      setDeleteError(
+        getErrorMessage(err, 'Hesabınız silinirken bir hata oluştu. Lütfen tekrar deneyin.')
+      );
+    } finally {
+      setIsDeletingAccount(false);
+    }
   };
 
   const marketplaceListings = myListings.filter((item) => item.type !== 'BorrowNeed');
@@ -558,6 +613,26 @@ export default function ProfileScreen() {
               </View>
               <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
             </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              activeOpacity={0.7}
+              disabled={isLoggingOut || isDeletingAccount}
+              onPress={handleRequestDeleteAccount}
+              accessibilityLabel="Hesabımı Sil">
+              <View style={styles.menuIconContainerDanger}>
+                <AppIcon name="trash" size={17} color={BrandColors.danger} />
+              </View>
+              <View style={styles.menuTextContainer}>
+                <Text style={styles.menuTitleDanger}>Hesabımı Sil</Text>
+                <Text style={styles.menuSubtitle}>
+                  Hesabını ve kişisel verilerini kalıcı olarak sil
+                </Text>
+              </View>
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -761,6 +836,80 @@ export default function ProfileScreen() {
                 </TouchableOpacity>
               </View>
             </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* İkinci Hesap Silme Onay Modalı */}
+      <Modal
+        visible={isDeleteModalOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={closeDeleteModal}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.deleteModalTitle}>Hesabı Kalıcı Olarak Sil</Text>
+              <TouchableOpacity
+                onPress={closeDeleteModal}
+                disabled={isDeletingAccount}
+                accessibilityLabel="Kapat">
+                <AppIcon name="close" size={20} color={BrandColors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.deleteWarningBox}>
+              <Text style={styles.deleteWarningText}>
+                Bu işlem geri alınamaz. Profil bilgileriniz anonimleştirilecek, ilanlarınız,
+                favorileriniz, bildirimleriniz, profil fotoğrafınız ve tüm oturum tokenlarınız
+                kalıcı olarak silinecektir.
+              </Text>
+            </View>
+
+            {deleteError && (
+              <View style={styles.editErrorBox}>
+                <Text style={styles.editErrorText}>{deleteError}</Text>
+              </View>
+            )}
+
+            <View style={styles.formField}>
+              <Text style={styles.formLabel}>Onaylamak için aşağıya SİL yazın</Text>
+              <TextInput
+                style={styles.formInput}
+                value={deleteConfirmText}
+                onChangeText={setDeleteConfirmText}
+                placeholder="SİL"
+                placeholderTextColor={BrandColors.placeholder}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                editable={!isDeletingAccount}
+              />
+            </View>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={closeDeleteModal}
+                disabled={isDeletingAccount}>
+                <Text style={styles.cancelBtnText}>Vazgeç</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.deleteConfirmBtn,
+                  (!isDeleteConfirmed || isDeletingAccount) && styles.saveBtnDisabled,
+                ]}
+                onPress={() => void handleConfirmDeleteAccount()}
+                disabled={!isDeleteConfirmed || isDeletingAccount}
+                accessibilityLabel="Hesabımı Kalıcı Olarak Sil">
+                {isDeletingAccount ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Hesabı Sil</Text>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -1345,5 +1494,44 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: BrandFonts.semibold,
     color: '#FFFFFF',
+  },
+  menuIconContainerDanger: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: BrandColors.dangerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTitleDanger: {
+    fontSize: 14,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.danger,
+  },
+  deleteModalTitle: {
+    fontSize: 18,
+    fontFamily: BrandFonts.semibold,
+    color: BrandColors.danger,
+  },
+  deleteWarningBox: {
+    backgroundColor: BrandColors.dangerSoft,
+    borderWidth: 1,
+    borderColor: BrandColors.dangerBorder,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  deleteWarningText: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: BrandColors.danger,
+  },
+  deleteConfirmBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: BrandColors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
