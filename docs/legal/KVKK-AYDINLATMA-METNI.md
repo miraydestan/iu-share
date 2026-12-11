@@ -1,6 +1,6 @@
 # VEFALAŞ KİŞİSEL VERİLERİN KORUNMASI KANUNU (KVKK) AYDINLATMA METNİ
 
-**Son Güncelleme / Yürürlük Tarihi:** [YAYIN ÖNCESİ DOĞRULANACAK]
+**Son Güncelleme Tarihi:** 11 Aralık 2026
 
 Bu Aydınlatma Metni, 6698 sayılı Kişisel Verilerin Korunması Kanunu (**"KVKK"**) m. 10 ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, **Vefalaş** mobil ve web uygulaması kapsamında işlenen kişisel verilerinize ilişkin olarak **bilgilendirme amacıyla** hazırlanmıştır. Bu metin bir açık rıza beyanı veya hizmet sözleşmesi onay metni değildir.
 
@@ -8,124 +8,165 @@ Bu Aydınlatma Metni, 6698 sayılı Kişisel Verilerin Korunması Kanunu (**"KVK
 
 ## 1. Veri Sorumlusunun Kimliği
 
-- **Veri Sorumlusu:** Miray Destan Yiğit
+- **Veri Sorumlusu:** Miray Destan Yiğit *(uygulamayı şahıs olarak yürüten gerçek kişi; ayrı bir şirket, dernek veya tüzel kişilik bulunmamaktadır)*
 - **Uygulama:** Vefalaş
-- **Veri Sorumlusu İletişim E-posta Adresi:** `vefalas.app@gmail.com`
-- **Yazılı Başvuru Adresi / KEP Adresi:** [YAYIN ÖNCESİ DOĞRULANACAK] *(Ev adresi kamuya açık olarak yayımlanmamaktadır; Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ kapsamındaki resmi başvuru kanalları Bölüm 7'de açıklanmıştır.)*
+- **Başvuru ve İletişim E-posta Adresi:** `vefalas.app@gmail.com`
+- **Yazılı Tebligat / KEP Adresi:** Bu metnin güncellendiği tarih itibarıyla kamuya açık ayrı bir yazılı tebligat adresi veya KEP adresi tanımlanmamıştır *(kişisel ikametgâh adresi güvenlik amacıyla kamuya açık olarak yayımlanmamaktadır)*.
 
 ---
 
 ## 2. Üyelik Kapsamı ve İşlenen Kişisel Veri Kategorileri
 
-Vefalaş uygulamasına üyelik yalnızca İstanbul Üniversitesi kurumsal e-posta alan adları (`@ogr.iu.edu.tr` ve `@istanbul.edu.tr`) ile gerçekleştirilir. Uygulamada sabit bir yaş sınırı veya yaş doğrulaması bulunmamaktadır. Uygulama kapsamında **telefon numarası, biyografi bilgisi, GPS/cihaz konum verisi, ödeme/kart bilgisi, reklam takip kimliği ve analitik/çerez verisi toplanmamaktadır.**
+Vefalaş uygulamasına üyelik yalnızca **18 yaşını doldurmuş** ve geçerli İstanbul Üniversitesi kurumsal e-posta adresine (`@ogr.iu.edu.tr` veya `@istanbul.edu.tr`) sahip gerçek kişilerle sınırlandırılmıştır. İlk sürümde veli/vasi onayı sistemi bulunmamaktadır.
+
+Uygulama kapsamında **telefon numarası, biyografi bilgisi, GPS/cihaz konum verisi, ödeme/kart bilgisi, reklam takip kimliği ve üçüncü taraf analitik/çerez verisi toplanmamaktadır.**
 
 İşlenen kişisel veri kategorileri şunlardır:
 
 1. **Kimlik ve Akademik Profil Verileri:** Ad-soyad, üniversite bilgisi (varsayılan: İstanbul Üniversitesi), isteğe bağlı olarak fakülte, bölüm, sınıf ve profil fotoğrafı (avatar).
-2. **İletişim Verileri:** İstanbul Üniversitesi e-posta adresi (`@ogr.iu.edu.tr` veya `@istanbul.edu.tr`).
-3. **Hesap Güvenliği ve Doğrulama Verileri:** Tek yönlü güvenli özetleme (hash) ile saklanan parola bilgisi, tek kullanımlık e-posta doğrulama ve şifre sıfırlama kodlarının (OTP) özetlenmiş kayıtları, e-posta/öğrenci doğrulama durumu, hatalı giriş sayacı ve hesap kilitleme zaman damgaları.
-4. **Sözleşme Onay Verileri (Kullanım Koşulları Kabul Kayıtları):** Kayıt sırasında kullanıcının kabul ettiği Kullanım Koşulları sürümü (ör. `1.0`) ve kabul zaman damgası.
-5. **Oturum ve Ağ Güvenliği Verileri (IP Adresleri Dahil):**
-   - **Veritabanında tutulan IP kayıtları:** Oturum açma ve token yenileme sırasında `refresh_tokens` kaydına eklenen istemci IP adresi (`created_by_ip`) ile şifre sıfırlama talebi sırasında `password_reset_tokens` kaydına eklenen istemci IP adresi (`requested_by_ip`).
-   - **Bellekte geçici olarak kullanılan IP adresleri:** İstek hız sınırlama (rate limiting) koruması için uygulama belleğinde 1, 5 veya 15 dakikalık sabit pencereler boyunca geçici olarak tutulan IP adresleri *(bunlar genel bir IP saklama süresi değildir)*.
+2. **Doğum Tarihi Verisi:** Kayıt sırasında kullanıcının beyan ettiği doğum tarihi (`GG.AA.YYYY` formatında girilir, sunucuda `YYYY-AA-GG` tarih olarak işlenir). *Sistem resmî kimlik veya devlet sistemi (MERNİS/e-Devlet vb.) üzerinden yaş doğrulaması yapmaz; yalnızca kullanıcının beyan ettiği doğum tarihine göre gün, ay ve yıl birlikte değerlendirilerek 18 yaş kontrolü yapılır. Doğum tarihi profilde veya diğer kullanıcılara gösterilmez ve uygulama loglarına yazılmaz.*
+3. **İletişim Verileri:** İstanbul Üniversitesi e-posta adresi (`@ogr.iu.edu.tr` veya `@istanbul.edu.tr`).
+4. **Hesap Güvenliği ve Doğrulama Verileri:** Tek yönlü güvenli özetleme (hash) ile saklanan parola bilgisi, tek kullanımlık e-posta doğrulama ve şifre sıfırlama kodlarının (OTP) özetlenmiş kayıtları, e-posta/öğrenci doğrulama durumu, hatalı giriş sayacı ve hesap kilitleme zaman damgaları.
+5. **Sözleşme Onay Verileri (Kullanım Koşulları Kabul Kayıtları):** Kayıt sırasında kullanıcının kabul ettiği Kullanım Koşulları sürümü (`1.0`) ve kabul zaman damgası.
+6. **Oturum ve Ağ Güvenliği Verileri (IP Adresleri Dahil):**
+   - **Veritabanında tutulan IP kayıtları:** Oturum açma ve token yenileme sırasında yenileme jetonu kaydına eklenen istemci IP adresi (`created_by_ip`) ile şifre sıfırlama talebi sırasında şifre sıfırlama token kaydına eklenen istemci IP adresi (`requested_by_ip`).
+   - **Bellekte geçici olarak kullanılan IP adresleri:** İstek hız sınırlama (rate limiting) koruması için uygulama belleğinde 1, 5 veya 15 dakikalık pencereler boyunca geçici olarak tutulan IP adresleri *(kalıcı veritabanına yazılmaz)*.
    - **Diğer oturum bilgileri:** Özetlenmiş yenileme jetonu ve cihaz adı etiketi. *(Uygulama tarayıcı/cihaz `User-Agent` bilgisini toplamaz.)*
-6. **İlan, Konum Metni ve Görsel Verileri:** İlan başlığı, açıklaması, kategorisi, ürün durumu, satış/kiralama fiyatı ve süresi, kullanıcının manuel olarak seçtiği veya yazdığı kampüs/teslimat konumu metni (ör. Beyazıt, Avcılar, Vezneciler, Cerrahpaşa), ilan fotoğrafları (ilan başına en fazla 8 adet JPG/PNG/WebP) ve favori ilan kayıtları.
-   - **EXIF Meta Verisi Bilgilendirmesi:** Fotoğraflar uygulamada sunucuya gönderilmeden önce özel bir EXIF temizleme işleminden geçirilmez; sunucu da görselleri yeniden kodlamaz, boyutlandırmaz veya EXIF verilerini sıyırmaz. Mobil işletim sistemlerinin galeri seçiminde meta verileri değiştirip değiştirmediği cihaz ve işletim sistemine bağlıdır; bu konuda kesin bir güvence verilemez. Fotoğrafın içinde gömülü GPS koordinatları bulunuyorsa bunlar dosyada korunabilir ve görsele erişen kişiler tarafından elde edilebilir.
-7. **Sohbetler ve Mesaj İçerikleri:** Sohbet katılımcı bilgileri, mesaj metinleri (en fazla 2000 karakter), yanıt referansları ile iletildi/okundu zaman damgaları.
-8. **Mesaj Ekleri:** Sohbet içi görsel ekleri (mesaj başına en fazla 4 adet JPG/PNG/WebP; orijinal dosya adı, depolama anahtarı, dosya türü ve dosya boyutu). *(Mesaj içerikleri ile mesaj ekleri, işleme amacı, hukuki dayanak ve saklama/imha süreçleri bakımından ayrı veri kategorileri olarak değerlendirilir.)*
-9. **Ödünç Alma / Kiralama İşlem Verileri:** Ödünç talep eden ve veren kullanıcı bilgileri, talep edilen tarih ve süre bilgisi, talep mesajı, yanıt notu, kararlaştırılan ücret, metin tabanlı teslim yeri, son teslim tarihi, teslim/teslim alma/iade zaman damgaları ve işlem notları.
-10. **Kullanıcı Engelleme ve Şikâyet Kayıtları:** Kullanıcının engellediği veya kendisini engelleyen kullanıcı ilişkileri; kullanıcı veya ilan hakkında oluşturulan şikâyetlerde şikâyet eden kullanıcı kimliği, hedef türü (kullanıcı veya ilan), hedef kimliği, şikâyet nedeni, isteğe bağlı açıklama metni, inceleme durumu ve varsa yetkili inceleme notu/zaman damgası.
-11. **Bildirim ve Cihaz Verileri:** Uygulama içi bildirim kayıtları, anlık bildirim jetonu (push token), işletim sistemi platformu, cihaz tanımlayıcısı (iOS'te uygulama kurulumuna özel güvenli cihaz kimliği; Android'de cihaz/derleme tanımlayıcısı), cihaz adı/modeli, uygulama sürümü, bildirim tercihleri ve bildirim teslimat/kuyruk kayıtları.
+7. **İlan, Konum Metni ve Görsel Verileri:** İlan başlığı, açıklaması, kategorisi, ürün durumu, satış/kiralama fiyatı ve süresi, kullanıcının manuel olarak seçtiği veya yazdığı kampüs/teslimat konumu metni (ör. Beyazıt, Avcılar, Vezneciler, Cerrahpaşa), ilan fotoğrafları (ilan başına en fazla 8 adet JPG/PNG/WebP) ve favori ilan kayıtları.
+   - **EXIF / GPS Meta Verisi Temizliği:** Yüklenen profil avatarı, ilan fotoğrafı ve sohbet eki görsellerindeki EXIF, GPS koordinatları, cihaz/çekim bilgileri, yorum ve XMP meta verileri **sunucu tarafından depolamaya kaydedilmeden önce otomatik olarak temizlenmektedir.**
+8. **Sohbetler ve Mesaj İçerikleri:** Sohbet katılımcı bilgileri, mesaj metinleri (en fazla 2000 karakter), yanıt referansları ile iletildi/okundu zaman damgaları.
+9. **Mesaj Ekleri:** Sohbet içi görsel ekleri (mesaj başına en fazla 4 adet JPG/PNG/WebP; orijinal dosya adı, depolama anahtarı, dosya türü ve dosya boyutu). *(Mesaj içerikleri ile mesaj ekleri, işleme amacı, hukuki dayanak ve saklama/imha süreçleri bakımından ayrı veri kategorileri olarak değerlendirilir.)*
+10. **Ödünç Alma / Kiralama İşlem Verileri:** Ödünç talep eden ve veren kullanıcı bilgileri, talep edilen tarih ve süre bilgisi, talep mesajı, yanıt notu, kararlaştırılan ücret, metin tabanlı teslim yeri, son teslim tarihi, teslim/teslim alma/iade zaman damgaları ve işlem notları.
+11. **Kullanıcı Engelleme ve Şikâyet Kayıtları:** Kullanıcının engellediği veya kendisini engelleyen kullanıcı ilişkileri; kullanıcı veya ilan hakkında oluşturulan şikâyetlerde şikâyet eden kullanıcı kimliği, hedef türü (kullanıcı veya ilan), hedef kimliği, şikâyet nedeni, isteğe bağlı açıklama metni, inceleme durumu ve varsa yetkili inceleme notu/zaman damgası. *(Şikâyet eden kullanıcının kimliği ve şikâyet açıklaması şikâyet edilen kullanıcıya gösterilmez; yalnızca yetkili inceleme kapsamında işlenir.)*
+12. **Bildirim ve Cihaz Verileri:** Uygulama içi bildirim kayıtları, anlık bildirim jetonu (push token), işletim sistemi platformu, cihaz tanımlayıcısı (iOS'te uygulama kurulumuna özel güvenli cihaz kimliği; Android'de cihaz/derleme tanımlayıcısı), cihaz adı/modeli, uygulama sürümü, bildirim tercihleri ve bildirim teslimat/kuyruk kayıtları.
 
 ---
 
 ## 3. Kişisel Verilerin İşlenme Amaçları ve KVKK m. 5 Kapsamındaki Hukuki Sebepler
 
-Aşağıda her veri kategorisi ve işleme amacı için KVKK m. 5/2 kapsamındaki hukuki sebepler ayrı ayrı değerlendirilmiştir:
+Kişisel verileriniz KVKK m. 4'teki temel ilkelere uygun olarak aşağıda belirtilen amaçlar ve KVKK m. 5/2 kapsamındaki hukuki sebeplerle işlenir:
 
-- **Kimlik ve İletişim Verileri (Ad-Soyad, İÜ E-posta):** Üyelik kaydının oluşturulması, İstanbul Üniversitesi mensubiyetinin alan adı ile doğrulanması ve temel hesap iletişimi amacıyla **KVKK m. 5/2-c** *(üyelik ve platform kullanım ilişkisinin kurulması ve ifasıyla doğrudan doğruya ilgili olması)* kapsamında işlenir.
-- **İsteğe Bağlı Akademik Profil ve Avatar (Fakülte, Bölüm, Sınıf, Avatar):** Kullanıcı profilinin görüntülenmesi ve ilan sahibinin diğer kullanıcılarca tanınması amacıyla işlenir. Kullanıcının uygulama hizmetinden yararlanırken profil oluşturması bakımından **m. 5/2-c** değerlendirilebilir. **KVKK m. 5/2-d** *(ilgili kişinin kendisi tarafından alenileştirilmiş olması)* yalnızca ilgili kişi veriyi gerçekten herkese açık hâle getirmişse ve işleme amacı alenileştirme amacıyla uyumluysa uygulanabilir; kullanıcının yalnızca form alanına veri girmesi tek başına alenileştirme sayılmaz. Kesin hukuki sebep ayrımı **[HUKUKİ DEĞERLENDİRME GEREKLİ]** kapsamındadır.
-- **Kullanım Koşulları Kabul Kayıtları:** Kullanıcının hangi sözleşme sürümünü ne zaman kabul ettiğinin kayıt altına alınması ve olası uyuşmazlıklarda ispat sağlanması amacıyla **m. 5/2-c** *(sözleşmenin kurulması)* ve **m. 5/2-e** *(bir hakkın tesisi, kullanılması veya korunması)* kapsamında işlenir.
-- **Parola Özeti ve OTP Kayıtları:** Kimlik doğrulama, e-posta doğrulama ve şifre sıfırlama işlemlerinin yürütülmesi amacıyla **m. 5/2-c** *(hesap güvenliği ve giriş akışının ifası)* ve **m. 5/2-f** *(veri sorumlusunun sistem güvenliğini sağlama meşru menfaati)* kapsamında işlenir.
-- **Hatalı Giriş Sayacı, Kilitlenme ve Oturum / Kalıcı IP Verileri:** Oturum sürekliliği, kaba kuvvet saldırılarının ve yetkisiz erişimlerin önlenmesi ile şüpheli işlemlerin tespiti amacıyla **m. 5/2-f** *(bilgi ve işlem güvenliğini sağlama meşru menfaati)*; olası hukuki ihlallerde delil teşkil etmesi hâlinde **m. 5/2-e** *(bir hakkın tesisi, kullanılması veya korunması)* kapsamında işlenir.
-- **Geçici Bellek İçi IP (Hız Sınırlama):** Sistem kararlılığının sağlanması ve kötüye kullanımın önlenmesi amacıyla **m. 5/2-f** *(meşru menfaat)* kapsamında işlenir.
-- **İlan, Konum Metni, Favori, Sohbet, Mesaj İçerikleri ve Ödünç İşlem Verileri:** İlan yayımlanması, favori listesi tutulması, kullanıcılar arası mesajlaşma ve ödünç/kiralama süreçlerinin yürütülmesi amacıyla **m. 5/2-c** *(platform hizmetlerinin sunulması kapsamında sözleşmenin ifası)* kapsamında işlenir.
-- **Görsel Dosyalar (Avatar, İlan, Mesaj Ekleri) ve Gömülü EXIF Verisi:** Görsellerin barındırılması ve ilgili taraflara gösterilmesi amacıyla **m. 5/2-c** *(sözleşmenin ifası)* kapsamında işlenir. Mesaj ekleri mesaj metinlerinden ayrı bir kategori olarak değerlendirilir. Sunucu tarafından EXIF meta verisi temizliği yapılmadığından, gömülü EXIF/GPS verilerinin işlenmesi bakımından veri minimizasyonu ve hukuki sebep değerlendirmesi yapılmalıdır (**[HUKUKİ DEĞERLENDİRME GEREKLİ]**).
-- **Kullanıcı Engelleme ve Şikâyet Kayıtları:** İstenmeyen iletişimin önlenmesi, kullanıcı güvenliğinin sağlanması ve kötüye kullanım/ihlal bildirimlerinin incelenmesi amacıyla **m. 5/2-f** *(platform güvenliğini sağlama meşru menfaati)* ve olası ihlallerde **m. 5/2-e** *(bir hakkın tesisi, kullanılması veya korunması)* kapsamında değerlendirilebilir (**[HUKUKİ DEĞERLENDİRME GEREKLİ]**).
-- **Push Bildirim ve Cihaz Verileri (Token, Cihaz Kimliği, Tercihler, Teslimat Kayıtları):** İşlem/mesaj bildirimlerinin iletilmesi, kullanıcı bildirim tercihlerinin uygulanması ve teslimat hatalarının takibi amacıyla işlenir. İşletim sistemi düzeyinde verilen bildirim izni tek başına KVKK işleme şartı değildir. Kullanıcının talep ettiği temel iletişim/ödünç bildirimleri bakımından **m. 5/2-c**, isteğe bağlı bildirim tercihleri ve teslimat/hata takibi bakımından **m. 5/2-f** veya gerekli hallerde **açık rıza** değerlendirilmelidir (**[HUKUKİ DEĞERLENDİRME GEREKLİ]**).
-- **Hesap Silme Sonrası Korunan Mesaj, Ek, Şikâyet, Sözleşme Onayı ve Ödünç İşlem Kayıtları:** Karşı tarafın sohbet bütünlüğünün, geçmiş ödünç/kiralama işlem geçmişinin, sözleşme onay ispatının ve kötüye kullanım inceleme kayıtlarının korunması amacıyla **m. 5/2-e** ve **m. 5/2-f** dayanakları değerlendirilebilir; ancak veri minimizasyonu ve azami süre sınırı açısından kesin hukuki dayanak **[HUKUKİ DEĞERLENDİRME GEREKLİ]** kapsamındadır.
+- **Kimlik ve İletişim Verileri (Ad-Soyad, İÜ E-posta):**
+  - *İşleme Amacı:* Üyelik kaydının oluşturulması, İstanbul Üniversitesi mensubiyetinin alan adı ile doğrulanması ve temel hesap iletişimi.
+  - *Hukuki Sebep:* **KVKK m. 5/2-c** *(bir sözleşmenin kurulması veya ifasıyla doğrudan doğruya ilgili olması)*.
+- **Doğum Tarihi Verisi:**
+  - *İşleme Amacı:* İlk sürümde yalnızca 18 yaşını doldurmuş kişilerin üye olabilmesi şartının sunucu tarafında gün, ay ve yıl bazında hesaplanarak doğrulanması.
+  - *Hukuki Sebep:* **KVKK m. 5/2-c** *(üyelik sözleşmesinin kurulması ve geçerli üyelik şartının sağlanması)* ve **KVKK m. 5/2-f** *(platformun hukuki işlem güvenliğini sağlama meşru menfaati)*.
+- **İsteğe Bağlı Akademik Profil ve Avatar (Fakülte, Bölüm, Sınıf, Avatar):**
+  - *İşleme Amacı:* Kullanıcı profilinin diğer kayıtlı kampüs kullanıcılarına gösterilmesi ve ilan sahibinin tanınması.
+  - *Hukuki Sebep:* **KVKK m. 5/2-c** *(platform kullanım ilişkisinin ifası)*; kullanıcının kendi isteğiyle doldurduğu profil alanlarını diğer üyelere görünür kılması bakımından ilgili olduğu ölçüde **KVKK m. 5/2-d** *(ilgili kişinin kendisi tarafından alenileştirilmiş olması)*.
+- **Kullanım Koşulları Kabul Kayıtları:**
+  - *İşleme Amacı:* Kullanıcının hangi sözleşme sürümünü ne zaman kabul ettiğinin kayıt altına alınması ve olası uyuşmazlıklarda ispat sağlanması.
+  - *Hukuki Sebep:* **KVKK m. 5/2-c** *(sözleşmenin kurulması)* ve **KVKK m. 5/2-e** *(bir hakkın tesisi, kullanılması veya korunması için veri işlemenin zorunlu olması)*.
+- **Parola Özeti ve OTP Kayıtları:**
+  - *İşleme Amacı:* Kimlik doğrulama, e-posta doğrulama ve parola sıfırlama işlemlerinin güvenli şekilde yürütülmesi.
+  - *Hukuki Sebep:* **KVKK m. 5/2-c** *(hesap doğrulama ve giriş akışının ifası)* ve **KVKK m. 5/2-f** *(veri sorumlusunun sistem güvenliğini sağlama meşru menfaati)*.
+- **Hatalı Giriş Sayacı, Kilitlenme, Oturum ve Güvenlik IP Verileri (`created_by_ip`, `requested_by_ip`, geçici rate limiting IP'leri):**
+  - *İşleme Amacı:* Oturum sürekliliği, kaba kuvvet saldırılarının ve yetkisiz erişimlerin önlenmesi, hız sınırlama ile şüpheli işlemlerin tespiti.
+  - *Hukuki Sebep:* **KVKK m. 5/2-f** *(sistem ve işlem güvenliğini sağlama meşru menfaati)*; olası hukuki ihlallerde delil teşkil etmesi hâlinde **KVKK m. 5/2-e**.
+- **İlan, Konum Metni, Favori, Sohbet, Mesaj İçerikleri, Mesaj Ekleri ve Ödünç İşlem Verileri:**
+  - *İşleme Amacı:* İlan yayımlanması, görsellerin barındırılması (EXIF/GPS temizlenerek), favori listesi tutulması, kullanıcılar arası mesajlaşma ve ödünç/kiralama süreçlerinin yürütülmesi.
+  - *Hukuki Sebep:* **KVKK m. 5/2-c** *(platform hizmetlerinin sunulması kapsamında sözleşmenin ifası)*.
+- **Kullanıcı Engelleme ve Şikâyet Kayıtları:**
+  - *İşleme Amacı:* İstenmeyen iletişimin engellenmesi, platform güvenliğinin sağlanması ve kötüye kullanım bildirimlerinin yetkili inceleme kapsamında değerlendirilmesi.
+  - *Hukuki Sebep:* **KVKK m. 5/2-f** *(platform ve kullanıcı güvenliğini sağlama meşru menfaati)* ve olası ihlallerde **KVKK m. 5/2-e** *(bir hakkın tesisi, kullanılması veya korunması)*.
+- **Bildirim, Push Token ve Tercih Verileri:**
+  - *İşleme Amacı:* Kullanıcının talep ettiği mesaj/ödünç/ilan bildirimlerinin iletilmesi, bildirim tercihlerinin uygulanması ve teslimat hatalarının takibi.
+  - *Hukuki Sebep:* İşletim sistemi bildirim izni tek başına KVKK işleme şartı değildir. Temel iletişim ve işlem bildirimleri **KVKK m. 5/2-c** *(sözleşmenin ifası)*, teslimat ve hata takibi **KVKK m. 5/2-f** *(altyapı sürekliliği meşru menfaati)* kapsamında işlenir.
+- **Hesap Silme Sonrası Korunan Mesaj, Ek, Şikâyet, Sözleşme Onayı ve Ödünç İşlem Kayıtları:**
+  - *İşleme Amacı:* Karşı tarafın sohbet bütünlüğünün, geçmiş ödünç/kiralama işlem geçmişinin, sözleşme onay ispatının ve kötüye kullanım inceleme kayıtlarının korunması.
+  - *Hukuki Sebep:* **KVKK m. 5/2-e** *(bir hakkın tesisi, kullanılması veya korunması)* ve **KVKK m. 5/2-f** *(diğer kullanıcının işlem ve sohbet bütünlüğünü koruma meşru menfaati)*.
 
 ---
 
 ## 4. Kişisel Verilerin Üçüncü Taraflara ve Yurt Dışına Aktarımı (KVKK m. 8 ve m. 9)
 
-Uygulamanın teknik altyapısı kapsamında kişisel veriler aşağıdaki hizmet sağlayıcılara aktarılabilmektedir:
+### Yurt İçi Alıcı Grubu: Diğer Kayıtlı Uygulama Kullanıcıları
+Platformun doğası gereği, yalnızca doğrulanmış İstanbul Üniversitesi e-posta adresine sahip diğer kayıtlı kullanıcılara şu veriler gösterilir ve aktarılır:
+- **Herkese Açık Profil ve İlan Bilgileri:** Ad-soyadınız, üniversite ve isteğe bağlı akademik profil bilgileriniz (fakülte, bölüm, sınıf, profil avatarı) ile yayımladığınız ilanların başlık, açıklama, görseller, manuel konum metni, fiyat ve süre bilgileri; diğer kayıtlı kullanıcıların ilanları inceleyebilmesi ve sizinle iletişime geçebilmesi amacıyla gösterilir. *(Doğum tarihi diğer kullanıcılara kesinlikle gösterilmez.)*
+- **Sohbet Mesajları ve Mesaj Ekleri:** Yalnızca ilgili sohbetin diğer katılımcısına, iletişimin yürütülmesi amacıyla aktarılır. *(Şikâyet kayıtlarında şikâyetçinin kimliği ve açıklaması şikâyet edilen kullanıcıya aktarılmaz.)*
 
-1. **Bulut PostgreSQL Veritabanı (Neon):** Kullanıcı, ilan, mesaj, mesaj eki üst verisi, ödünç işlem, şikâyet, engelleme, sözleşme onayı ve oturum verileri **AWS Europe Central 1 (Frankfurt, Almanya)** bölgesinde barındırılan Neon PostgreSQL veritabanında tutulmaktadır. *(Veri işleme sözleşmesi, altyapı loglarının saklama süresi ve KVKK m. 9 kapsamındaki aktarım güvenceleri: **[YAYIN ÖNCESİ DOĞRULANACAK]**.)*
-2. **Microsoft Azure (API Barındırma ve Dosya Depolama — France Central, Fransa):** Üretim API sunucusu (`Azure Container Apps`) ile profil avatarı, ilan görselleri ve sohbet eklerinin saklandığı herkese kapalı özel erişimli bulut dosya depolama alanı (`Azure Blob Storage`) **France Central (Fransa)** bölgesinde barındırılmaktadır; sohbet ekleri yalnızca ilgili sohbetin doğrulanmış katılımcılarına sunulur. *(Azure Container Apps / Log Analytics sistem loglarının saklama süresi ve KVKK m. 9 kapsamındaki aktarım güvenceleri: **[YAYIN ÖNCESİ DOĞRULANACAK]**.)*
-3. **Expo Push Service (`https://exp.host`):** Mobil anlık bildirimlerin iletilmesi ve teslimat makbuzlarının alınması için push bildirim jetonu, bildirim başlığı, bildirim metni ve ilgili bildirim/referans kimlikleri Expo altyapısına iletilir.
-4. **Apple (APNs) ve Google (Firebase Cloud Messaging — FCM):** Expo Push Service aracılığıyla iOS cihazlara Apple APNs, Android cihazlara Google FCM üzerinden bildirim ulaştırılır.
-5. **SMTP E-posta Sağlayıcısı:** Üretim ortamında e-posta doğrulama ve şifre sıfırlama kodlarının `MailKit` ile SMTP protokolü üzerinden gönderilmesi zorunludur; bu kapsamda alıcı adı, alıcı e-posta adresi, konu ve tek kullanımlık doğrulama kodu (OTP) e-posta sağlayıcısına iletilir. *(Üretim ortamında fiilen kullanılan SMTP sunucusu, sunucu lokasyonu ve sağlayıcı panelindeki gönderim log/önizleme ayarları bu teknik incelemede doğrulanamamıştır: **[YAYIN ÖNCESİ DOĞRULANACAK]**.)*
+### Yurt Dışındaki Teknik Hizmet Sağlayıcıları ve Aktarım Durumu
+Uygulamanın teknik altyapısı kapsamında kişisel veriler aşağıdaki yurt dışı hizmet sağlayıcılarına aktarılabilmektedir:
 
-**KVKK m. 9 Kapsamında Yurt Dışı Aktarım Değerlendirmesi:**
-KVKK'nın 9. maddesi uyarınca yurt dışına kişisel veri aktarımı üç ana hukuki rejime tabidir:
-1. **Yeterlilik Kararı (m. 9/1):** Kişisel Verileri Koruma Kurulu tarafından ilgili ülke, sektör veya uluslararası kuruluş hakkında verilmiş bir yeterlilik kararının bulunması. *(Şu aşamada söz konusu hizmet sağlayıcıların bulunduğu ülkeler bakımından geçerli bir yeterlilik kararı doğrulanmamıştır.)*
-2. **Uygun Güvenceler (m. 9/4):** Yeterlilik kararının bulunmaması hâlinde, Kurul tarafından ilan edilen standart sözleşmelerin imzalanarak 5 iş günü içinde Kurul'a bildirilmesi, bağlayıcı şirket kuralları veya yazılı taahhütname gibi uygun güvencelerin sağlanması. **Yukarıda sayılan hizmet sağlayıcılarla standart sözleşme veya diğer uygun güvencelerin tesis edildiği henüz doğrulanmamıştır: [YAYIN ÖNCESİ DOĞRULANACAK].**
-3. **İstisnai (Arızi) Aktarım Halleri (m. 9/6):** Yeterlilik kararı ve uygun güvencelerin bulunmadığı durumlarda, yalnızca **arızi (istisnai ve sürekli olmayan)** olmak kaydıyla açık rıza veya sözleşmenin ifası için zorunluluk gibi istisnai aktarım yollarına başvurulabilir. Ancak bulut veritabanı, API barındırma ve bildirim altyapısı sürekli nitelikte olduğundan, bu altyapılar için uygun güvencelerin nasıl sağlanacağı **[HUKUKİ DEĞERLENDİRME GEREKLİ]** kapsamındadır (**[YAYIN ÖNCESİ DOĞRULANACAK]**).
+1. **Neon (Bulut PostgreSQL Veritabanı — AWS Europe Central 1, Frankfurt, Almanya):**
+   - *Aktarılan Veriler:* İlişkisel veritabanında tutulan kullanıcı, doğum tarihi, ilan, mesaj, mesaj eki üst verisi, ödünç işlem, şikâyet, engelleme, sözleşme onayı, bildirim ve oturum verileri.
+   - *Amaç ve Rol:* Veritabanı barındırma hizmeti (Neon/Databricks **veri işleyen** konumundadır). Alt işleyen zincirinde AWS (Frankfurt veri merkezi) ve platform izleme sağlayıcıları yer alabilir.
+   - *Aktarım Mekanizması:* Sağlayıcı genel DPA/GDPR taahhütleri sunmakla birlikte KVKK m. 9/4 kapsamında imzalanıp Kurum'a bildirilmiş bir Standart Sözleşme henüz bulunmamaktadır.
+2. **Microsoft Azure (`Azure Container Apps` ve `Azure Blob Storage` — France Central, Fransa):**
+   - *Aktarılan Veriler:* API üzerinden işlenen tüm uygulama istekleri ile EXIF/GPS temizliği sonrası özel erişimli depolamaya kaydedilen profil avatarları, ilan görselleri ve sohbet ekleri.
+   - *Amaç ve Rol:* Uygulama sunucusu ve bulut dosya depolama (**veri işleyen**). Microsoft EU Data Boundary kapsamında veriler France Central bölgesinde tutulur.
+   - *Aktarım Mekanizması:* Microsoft DPA şartları bulunmakla birlikte KVKK m. 9/4 kapsamında imzalanıp Kurum'a bildirilmiş Standart Sözleşme henüz tamamlanmamıştır.
+3. **Brevo (SMTP E-posta Sağlayıcısı — AB Altyapısı, OVH Fransa/Almanya ve GCP Belçika):**
+   - *Aktarılan Veriler:* Hesap doğrulama ve parola sıfırlama OTP e-postaları kapsamında alıcı adı, alıcı e-posta adresi, e-posta konusu ve 6 haneli OTP kodu.
+   - *Amaç ve Rol:* İşlemsel e-posta iletimi (**veri işleyen**).
+   - *Aktarım Mekanizması:* Brevo genel kullanım koşulları ekinde DPA sunmakla birlikte KVKK m. 9/4 kapsamında Standart Sözleşme imzası ve Kurum bildirimi henüz tamamlanmamıştır.
+4. **Expo / EAS / Expo Push Service (`https://exp.host` — Google Cloud Platform altyapısı, ağırlıklı ABD):**
+   - *Aktarılan Veriler:* `ExpoPushToken`, gönderen adı/ilan başlığı/mesaj içeriği **içermeyen** minimize edilmiş bildirim başlık/gövdesi ve yalnızca deep-link referans kimlikleri.
+   - *Amaç ve Rol:* Anlık bildirim yönlendirmesi ve teslimat makbuzu takibi (**veri işleyen**; Expo, bildirim payload'ını Apple/Google'a ilettikten sonra sildiğini beyan etmektedir).
+   - *Aktarım Mekanizması:* KVKK m. 9/4 kapsamında Standart Sözleşme imzası ve Kurum bildirimi henüz tamamlanmamıştır.
+5. **Apple (APNs) ve Google (Firebase Cloud Messaging — FCM):**
+   - *Aktarılan Veriler:* Expo Push Service üzerinden yönlendirilen cihaz push tokenı ve minimize edilmiş bildirim metni/yönlendirme kimlikleri. *(Uygulamada Firebase Analytics, Crashlytics veya reklam/takip SDK'sı bulunmamaktadır.)*
+   - *Amaç, Rol ve Aktarım Mekanizması:* iOS (APNs) ve Android (FCM) cihazlara bildirim ulaştırılması amacıyla küresel altyapılar üzerinden işlenir. Apple ve Google'ın push ekosistemindeki veri sorumlusu/veri işleyen rol ayrımı ile KVKK m. 9/4 kapsamındaki sözleşmesel aktarım güvenceleri henüz tamamlanmamıştır.
+
+**KVKK m. 9 Kapsamında Yurt Dışı Aktarım Güvence Durumu:**
+- Türkiye Cumhuriyeti ile söz konusu sağlayıcıların bulunduğu ülkeler bakımından KVKK m. 9/1 kapsamında ilan edilmiş bir **yeterlilik kararı bulunmamaktadır**.
+- Bulut veritabanı, API barındırma, e-posta ve push servisleri sürekli nitelikte olduğundan, KVKK m. 9/4 uyarınca ilgili taraflar arasında **Standart Sözleşme** imzalanması ve imzadan itibaren **5 iş günü içinde Kişisel Verileri Koruma Kurumu'na bildirilmesi** gerekmektedir.
+- **Mevcut Durum:** Bu belge tarihi itibarıyla yukarıdaki sağlayıcılarla KVKK m. 9/4 kapsamında imzalanmış ve Kurum'a bildirilmiş Standart Sözleşmeler **henüz tamamlanmamıştır**.
 
 ---
 
 ## 5. Kişisel Verilerin Toplanma Yöntemi
 
-Kişisel verileriniz; Vefalaş mobil ve web uygulaması üzerindeki kayıt (Kullanım Koşulları onayı dahil), giriş, profil düzenleme, ilan oluşturma/düzenleme, mesajlaşma, favorileme, engelleme, şikâyet etme ve ödünç talep ekranlarına girdiğiniz bilgiler, cihaz galerisinden seçtiğiniz görseller ve uygulama içi istekler sırasında otomatik olarak iletilen IP adresi ile cihaz/bildirim tanımlayıcıları aracılığıyla elektronik ortamda toplanmaktadır.
+Kişisel verileriniz; Vefalaş mobil ve web uygulaması üzerindeki kayıt (doğum tarihi ve Kullanım Koşulları onayı dahil), giriş, profil düzenleme, ilan oluşturma/düzenleme, mesajlaşma, favorileme, engelleme, şikâyet etme ve ödünç talep ekranlarına girdiğiniz bilgiler, cihaz galerisinden seçtiğiniz görseller ve uygulama içi istekler sırasında otomatik olarak iletilen IP adresi ile cihaz/bildirim tanımlayıcıları aracılığıyla elektronik ortamda toplanmaktadır.
 
 ---
 
-## 6. Veri Saklama Süreleri, Otomatik Temizlik, Yedekleme ve Hesap Silme Davranışı
+## 6. Veri Saklama, Silme, Anonimleştirme ve Yedekleme Ölçütleri
 
-### Teknik Geçerlilik Süreleri ve Otomatik Temizlik Mekanizmaları
-Kod tabanında doğrulanan teknik işleyiş şu şekildedir:
-- **OTP Kayıtları (E-posta Doğrulama ve Şifre Sıfırlama):** **15 dakika geçerlidir.** Süresi dolmuş, kullanılmış veya iptal edilmiş OTP kayıtları (şifre sıfırlama talebinde kaydedilen `requested_by_ip` bilgisi dahil), arka planda periyodik olarak (30 dakikada bir, 5 dakikalık teknik bekleme süresi sonrasında) çalışan otomatik temizlik mekanizmasıyla veritabanından kalıcı olarak silinir; henüz geçerli olan kodlar korunur.
-- **Yenileme Jetonları (Refresh Token):** Aktif süresi **en fazla 14 gündür.** Süresi dolmuş veya iptal edilmiş yenileme jetonları (giriş ve yenilemede kaydedilen `created_by_ip` bilgisi dahil) aynı otomatik temizlik mekanizmasıyla periyodik olarak veritabanından kalıcı olarak silinir; aktif oturum jetonları korunur.
-- **Geçici Bellek İçi IP Kullanımı (Rate Limiting):** Hız sınırlama politikaları için IP adresleri yalnızca uygulama belleğinde **1, 5 ve 15 dakikalık** pencereler boyunca geçici olarak kullanılır; bu süreler genel bir IP saklama süresi değildir ve kalıcı veritabanına yazılmaz.
-- **Uygulama Logları:** Uygulama loglarında kullanıcı ID'si, istek yolu, HTTP metodu, izleme kimliği (`TraceId`), hata detayları, e-posta konusu, alıcı alan adı ve hata durumlarında bazı depolama anahtarları yer alabilir; **OTP kodları, parolalar ve e-posta gövdeleri normal üretim loglarına yazılmaz.** *(Azure Container Apps / Log Analytics ve Neon altyapı loglarının saklama süreleri henüz doğrulanmamıştır: **[YAYIN ÖNCESİ DOĞRULANACAK]**.)*
-- **Teknik Bildirim ve Medya Silme Kuyrukları:** Tamamlanmış anlık bildirim gönderim/dağıtım kuyruğu kayıtları ve tamamlanmış fiziksel medya silme kuyruğu kayıtları için **14 günlük** operasyonel teknik temizlik penceresi uygulanmaktadır *(başarısız veya bekleyen medya silme kayıtları hata takibi tamamlanana kadar korunur)*. **Bu 14 günlük süreler hukuki kişisel veri saklama süresi değil, yalnızca teknik işlem kuyruklarının operasyonel temizlik süresidir.**
-- **Otomatik Silme Süresi Bulunmayan Kayıtlar:** Aktif kullanıcı hesapları, ilanlar, sohbetler ve **mesaj içerikleri** (iletişimin sürdürülmesi ve karşı taraf sohbet bütünlüğü amacıyla), **mesaj ekleri** (sohbet içi görsel paylaşımı ve karşı taraf erişimi amacıyla), **şikâyet kayıtları** (ihlal incelemesi ve kötüye kullanım önleme amacıyla), **ödünç alma talepleri/işlemleri** (teslim/iade takibi ve uyuşmazlık ispatı amacıyla) ile **Kullanım Koşulları kabul kayıtları** (sözleşmesel ispat amacıyla) için kodda sabit bir otomatik silme süresi tanımlı değildir. Bu kategoriler için amaçla sınırlı azami saklama ve periyodik imha sürelerinin belirlenmesi **[HUKUKİ DEĞERLENDİRME GEREKLİ]** kapsamındadır (**[YAYIN ÖNCESİ DOĞRULANACAK]**).
+Her veri kategorisi için işleme amacı, saklama ölçütü, silme/anonimleştirme yöntemi, yasal/uyuşmazlık istisnası ve yedeklerdeki durum aşağıda açıklanmıştır:
 
-### Teknik Kurtarma Mekanizmaları ve Yedekleme Sınırı
-Uygulama altyapısında yalnızca aşağıdaki sınırlı teknik koruma ve kurtarma mekanizmaları bulunmaktadır; bunlar düzenli (günlük, haftalık veya aylık) otomatik yedekleme politikası yerine geçmez:
-- **Veritabanı (Neon PostgreSQL — AWS Europe Central 1, Frankfurt, Almanya):** **6 saatlik** Point-in-Time Recovery (belirli bir ana geri dönüş) penceresi vardır. Ayrıca **10 Aralık 2026** tarihli, süresiz saklanan bir adet manuel snapshot bulunmaktadır; **otomatik snapshot takvimi bulunmamaktadır.**
-- **Dosya Depolama (Azure Blob Storage — France Central, Fransa):** Yerel yedekli depolama (**LRS**) kullanılır; **Blob Soft Delete** ve **Container Soft Delete** geçici silme koruması **7 gün** olarak etkindir. **Azure Blob Versioning, Point-in-Time Restore ve Azure Backup etkin değildir; bağımsız coğrafi yedek bulunmamaktadır.** Soft Delete özelliği bağımsız bir yedekleme değildir.
-- **Kurtarma Garantisi Bulunmaması:** Günlük, haftalık veya aylık düzenli yedekleme yapıldığına dair bir taahhüt verilmemektedir; veri kaybı durumunda her verinin mutlaka kurtarılabileceği garanti edilmemektedir.
-
-### Hesap Silme İşlemi, Medya Akıbeti ve Korunan Kayıtlar
-Uygulama içindeki **"Hesabımı Sil"** adımıyla hesabınızı sildiğinizde sistem şu işlemleri gerçekleştirir:
-- **Hesabın Pasifleştirilmesi:** Kullanıcı kaydınız gerçek anlamda fiziksel olarak silinmez; e-posta adresiniz sistem tarafından üretilen sentetik bir adrese dönüştürülür, ad-soyadınız **`"Silinmiş Kullanıcı"`** yapılır, parola özeti ve akademik profil alanlarınız (fakülte, bölüm, sınıf, avatar bilgisi) temizlenir, hesabınız pasif duruma getirilir ve silinme zaman damgası atanır. Bu işlemden sonra hesabınıza erişemez ve yeni mesaj gönderemezsiniz. **Kullanıcı kimliği ve diğer kayıtlarla ilişkilendirilebilirlik devam edebileceğinden, bu işlem teknik açıdan tam ve geri döndürülemez bir anonimleştirme değildir.**
-- **Fiziksel / Kalıcı Silinen Veriler ve Medya Kuyruğu:**
-  - Profil avatarı ve ilan görselleriniz için veritabanı referansları temizlenir ve fiziksel dosyalar silme kuyruğuna alınarak depolama alanından silinir; ancak **Azure Blob Storage'daki 7 günlük Soft Delete nedeniyle silinen dosyalar bu süre boyunca geçici olarak kurtarılabilir durumda kalabilir**, ardından kalıcı olarak yok edilir.
-  - Favorileriniz, kullanıcı engelleme kayıtlarınız, push bildirim jetonlarınız, bildirim tercihleriniz, kullanıcı bildirimleriniz, bekleyen bildirim gönderim kuyruğu kayıtlarınız, yenileme jetonlarınız (`created_by_ip` dahil) ve OTP kayıtlarınız (`requested_by_ip` dahil) kalıcı olarak silinir.
-- **Korunan ve Yumuşak Silinen Kayıtlar (Mesajlar ve Ekler Dahil):**
-  - İlanlarınız arşivlenir ve yayından kaldırılır (yumuşak silme).
-  - Sohbetleriniz yalnızca sizin tarafınızdan gizlenir; **diğer katılımcının sohbet geçmişi korunur** ve sohbet ekranında adınız `"Silinmiş Kullanıcı"` olarak gösterilir. **Mesaj içerikleri ve mesaj ekleri hesap silme işlemiyle otomatik olarak silinmez; mesaj ekleri diğer katılımcının erişimi için korunabilir.** Mesaj içerikleri ve mesaj ekleri ayrı veri kategorileri olarak değerlendirilmekte olup, saklama amacı ve hukuki işleme şartı ortadan kalktığında silinmesi, yok edilmesi veya uygun şekilde anonim hale getirilmesi esası uygulanır.
-  - Bekleyen ödünç talepleri iptal edilir; ancak **geçmiş ödünç talep ve işlem kayıtları, şikâyet kayıtları, Kullanım Koşulları kabul kayıtları ve bazı ilişki/arşiv kayıtları veritabanında kalır.**
-- **Neon Snapshot Etkisi:** Neon üzerindeki **10 Aralık 2026 tarihli manuel snapshot'ta yer alan veriler, uygulamada hesap silme işlemi yapıldıktan sonra snapshot içinden otomatik olarak silinmez.** Snapshot'ın saklama ve silinme süresi henüz doğrulanmadığından bu kopya bakımından kesin bir süre veya tam silinme garantisi verilmemektedir (**[YAYIN ÖNCESİ DOĞRULANACAK]** / **[HUKUKİ DEĞERLENDİRME GEREKLİ]**).
-- **Yasal Saklama ve İmha Ayrımı:** Kişisel verilerin silinmesi, anonimleştirilmesi ve yasal saklama yükümlülükleri birbirinden ayrı süreçler olup; hesap silme sonrası korunan kayıtların veri minimizasyonu, erişim sınırları ve azami saklama süreleri **[HUKUKİ DEĞERLENDİRME GEREKLİ]** kapsamındadır (**[YAYIN ÖNCESİ DOĞRULANACAK]**).
+1. **Hesap ve Profil Verileri:**
+   - *Saklama Ölçütü:* Hesap aktif olduğu sürece saklanır.
+   - *Silme / Anonimleştirme:* **"Hesabımı Sil"** işleminde kullanıcı kaydı fiziksel olarak silinmez; e-posta adresi sentetik adrese (`deleted-{userId}@deleted.vefalas.local`) dönüştürülür, ad-soyad `"Silinmiş Kullanıcı"` yapılır, parola özeti ve akademik profil alanları (fakülte, bölüm, sınıf, avatar) temizlenir, hesap pasifleştirilir ve silinme zaman damgası atanır. Kullanıcı kimliği diğer kayıtlarla ilişkili kalabildiğinden bu işlem teknik açıdan tam geri döndürülemez anonimleştirme değildir.
+2. **Doğum Tarihi:**
+   - *Saklama Ölçütü:* Aktif üyelik süresince yalnızca 18 yaş şartının sağlandığına dair kayıt olarak tutulur.
+   - *Silme Yöntemi:* **"Hesabımı Sil"** işleminde `users.birth_date` alanı kalıcı olarak temizlenir (`null` yapılır).
+3. **E-posta Doğrulama ve Parola Sıfırlama OTP Kayıtları ile Yenileme Jetonları:**
+   - *Saklama Ölçütü:* OTP kodları **15 dakika**, yenileme jetonları **en fazla 14 gün** geçerlidir.
+   - *Silme Yöntemi:* Süresi dolmuş, kullanılmış veya iptal edilmiş OTP kayıtları (`requested_by_ip` dahil) ve yenileme jetonları (`created_by_ip` dahil) arka planda 30 dakikada bir çalışan otomatik temizlik servisiyle (5 dakikalık teknik bekleme süresi sonrasında) **veritabanından kalıcı olarak silinir.** Hesap silmede aktif jeton ve OTP kayıtları da derhâl silinir.
+4. **İlan ve İlan Görselleri:**
+   - *Saklama Ölçütü:* İlan aktif olduğu sürece yayında tutulur; kullanıcı ilanı kaldırdığında veya hesabını sildiğinde arşivlenir (yumuşak silme).
+   - *Silme Yöntemi:* Hesap silme işleminde profil avatarı ve ilan görsellerinin veritabanı referansları silinir ve fiziksel dosyalar medya silme kuyruğu üzerinden Azure Blob Storage'dan silinir *(7 günlük Blob Soft Delete sonrası kalıcı olarak yok edilir)*. İlan metin kayıtları arşivli olarak tutulmaya devam eder; otomatik süre bazlı fiziksel silme uygulanmamaktadır.
+5. **Mesajlar ve Mesaj Ekleri:**
+   - *Saklama Ölçütü:* İletişimin ve karşı tarafın sohbet bütünlüğünün korunması amacıyla aktif sohbet süresince saklanır.
+   - *Silme Yöntemi:* Hesap silmede sohbetler yalnızca silen kullanıcı tarafında gizlenir; **karşı tarafın sohbet geçmişini korumak amacıyla mesaj içerikleri ve mesaj ekleri otomatik olarak silinmez** (`"Silinmiş Kullanıcı"` görünür). Kodda iki taraflı silinen sohbetler ve ekleri için **30 günlük** temizlik altyapısı hazırlanmış olmakla birlikte, üretimde **`DryRun` modunda ve kapalıdır**; bu nedenle şu an otomatik silme gerçekleşmemektedir.
+6. **Şikâyetler ve Engellemeler:**
+   - *Saklama Ölçütü:* Engelleme kayıtları engel kaldırılana veya hesap silinene kadar saklanır; hesap silmede engelleme kayıtları (`user_blocks`) kalıcı olarak silinir. Şikâyet kayıtları inceleme ve kötüye kullanım önleme amacıyla amaçla sınırlı olarak saklanır; otomatik silme süresi bulunmamaktadır.
+7. **Bildirimler, Push Tokenları ve Outbox Kayıtları:**
+   - *Saklama Ölçütü ve Silme:* Tamamlanmış push bildirim dağıtım ve medya silme kuyruğu kayıtları **14 günlük** operasyonel pencere sonunda otomatik temizlenir *(başarısız medya silme kayıtları hata takibi için korunur)*. Hesap silmede push tokenlar, bildirim tercihleri, kullanıcı bildirimleri ve bekleyen push kuyruğu kayıtları kalıcı olarak silinir. Pasif push tokenlar (`30 gün`) ve okunmuş bildirimler (`90 gün`) için kodda temizlik altyapısı mevcutsa da üretimde **`DryRun` modunda ve kapalıdır**.
+8. **Satış, Kiralama, Ödünç ve Diğer İşlem Kayıtları:**
+   - *Saklama Ölçütü:* Bekleyen ödünç talepleri hesap silmede iptal edilir. Geçmiş ödünç/kiralama işlem kayıtları, taraflar arasındaki olası uyuşmazlık ve borç ilişkilerinin ispatı (6098 sayılı Türk Borçlar Kanunu zamanaşımı ve HMK ispat hükümleri) kapsamında otomatik süre bazlı silmeye tabi olmaksızın saklanır.
+9. **Kullanım Koşulları Kabul Kayıtları:**
+   - *Saklama Ölçütü:* Sözleşmenin kurulduğunun ve kabul edilen sürümün ispatı amacıyla (KVKK m. 5/2-e) hesap silme sonrası da korunur; otomatik silme süresi tanımlı değildir.
+10. **Uygulama ve Güvenlik Logları:**
+    - *Saklama Ölçütü:* Hız sınırlama IP adresleri yalnızca bellekte **1, 5 ve 15 dakikalık** pencerelerde tutulur; veritabanına yazılmaz. Uygulama loglarında `UserId`, istek yolu, HTTP metodu, `TraceId`, hata detayları, e-posta konusu ve alıcı alan adı bulunabilir; **OTP kodları, parolalar, doğum tarihi, tam e-posta adresleri ve e-posta gövdeleri loglara yazılmaz.** Azure Container Apps / Log Analytics ve Neon altyapı loglarının saklama süreleri sağlayıcı panel ayarlarına bağlı olup repo üzerinden sabitlenmemiştir.
+11. **Veritabanı Yedekleri ve Blob Soft-Delete Kopyaları:**
+    - **Neon PostgreSQL (Frankfurt):** **6 saatlik** Point-in-Time Recovery (PITR) penceresi ile **10 Aralık 2026** tarihli, süresiz saklanan bir adet manuel snapshot bulunmaktadır; otomatik snapshot takvimi yoktur. **Hesap silme işlemi, 10 Aralık 2026 tarihli manuel snapshot içindeki verileri otomatik olarak silmez.**
+    - **Azure Blob Storage (France Central):** Yerel yedekli depolama (**LRS**) kullanılır; **Blob Soft Delete** ve **Container Soft Delete** **7 gün** etkindir. Versioning, PITR, Azure Backup ve coğrafi yedekleme bulunmamaktadır. Silinen medya dosyaları en fazla 7 gün geçici silinmiş durumda kalıp ardından kalıcı olarak yok edilir.
 
 ---
 
 ## 7. İlgili Kişinin KVKK m. 11 Kapsamındaki Hakları ve Başvuru Usulü
 
-KVKK'nın 11. maddesi uyarınca veri sorumlusuna başvurarak kişisel verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, işlenme amacını öğrenme, yurt içi/yurt dışı aktarılan üçüncü kişileri bilme, eksik/yanlış işlenmişse düzeltilmesini isteme, KVKK m. 7 çerçevesinde silinmesini/yok edilmesini isteme, bu işlemlerin üçüncü kişilere bildirilmesini isteme, münhasıran otomatik sistemlerle analiz sonucu aleyhinize bir durum çıkmasına itiraz etme ve kanuna aykırı işleme sebebiyle zararın giderilmesini talep etme haklarına sahipsiniz.
+KVKK m. 11 uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, işlenme amacını öğrenme, yurt içi/yurt dışı aktarılan üçüncü kişileri bilme, eksik/yanlış işlenmişse düzeltilmesini isteme, KVKK m. 7 çerçevesinde silinmesini/yok edilmesini isteme, yapılan işlemlerin üçüncü kişilere bildirilmesini isteme, münhasıran otomatik sistemlerle analiz sonucu aleyhinize bir durum çıkmasına itiraz etme ve zararın giderilmesini talep etme haklarına sahipsiniz.
 
-**Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ uyarınca başvuru yöntemleri:**
-Tebliğ m. 5/1 uyarınca başvurunuzu aşağıdaki yöntemlerden biriyle veri sorumlusuna iletebilirsiniz:
-1. **Kayıtlı Üniversite E-posta Adresiniz Üzerinden:** Vefalaş hesabınızda kayıtlı ve doğrulanmış İstanbul Üniversitesi e-posta adresinizi kullanarak veri sorumlusunun **`vefalas.app@gmail.com`** iletişim adresine başvurabilirsiniz *(Tebliğ kapsamında "veri sorumlusuna daha önce bildirilen ve veri sorumlusunun sisteminde kayıtlı bulunan elektronik posta adresi" yönteminin işletilmesi yayın öncesi teyit edilecektir: **[YAYIN ÖNCESİ DOĞRULANACAK]**)*.
-2. **KEP, Güvenli Elektronik İmza veya Mobil İmza ile:** Veri sorumlusunun KEP adresi veya güvenli/mobil imzalı elektronik başvuru kanalı üzerinden (**[YAYIN ÖNCESİ DOĞRULANACAK]**).
-3. **Yazılı Başvuru ile:** Islak imzalı dilekçe ile veri sorumlusunun tebligata esas yazılı başvuru adresine (**[YAYIN ÖNCESİ DOĞRULANACAK]**).
+**Başvuru Yöntemleri (Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ m. 5):**
+- **Kayıtlı Üniversite E-postanız Üzerinden:** Vefalaş hesabınızda kayıtlı ve doğrulanmış İstanbul Üniversitesi e-posta adresinizi kullanarak **`vefalas.app@gmail.com`** adresine başvurabilirsiniz.
+- **Yazılı Başvuru / KEP:** Veri sorumlusuna ait resmî yazılı başvuru veya KEP adresi henüz kamuya açık olarak tanımlanmamıştır.
 
-Tebliğ m. 5/2 gereğince başvurunuzda şu bilgilerin yer alması zorunludur:
-- Adınız, soyadınız ve başvuru yazılı ise imzanız,
-- Türkiye Cumhuriyeti vatandaşları için T.C. kimlik numaranız; yabancılar için uyruğunuz, pasaport numaranız veya varsa kimlik numaranız,
-- Tebligata esas yerleşim yeri veya iş yeri adresiniz,
-- Varsa bildirime esas elektronik posta adresiniz, telefon ve faks numaranız,
-- Talep konunuz.
+Başvurunuzda ad-soyad, yazılı ise imza, T.C. kimlik numarası (yabancılar için uyruk/pasaport no), tebligata esas adres, varsa bildirim e-posta/telefon/faks bilgisi ve talep konusu bulunmalıdır.
+
+**Sonuçlandırma ve Kurul'a Şikâyet:**
+- Başvurunuz talebin niteliğine göre en kısa sürede ve **en geç 30 gün içinde ücretsiz olarak** sonuçlandırılır; işlemin ayrıca bir maliyet gerektirmesi hâlinde Kurulca belirlenen tarifedeki ücret alınabilir (KVKK m. 13/2).
+- Başvurunun reddedilmesi, cevabın yetersiz bulunması veya süresinde cevap verilmemesi hâlinde, cevabı öğrendiğiniz tarihten itibaren **30 gün** ve her hâlde başvuru tarihinden itibaren **60 gün** içinde **Kişisel Verileri Koruma Kurulu'na** şikâyette bulunabilirsiniz (KVKK m. 14).
