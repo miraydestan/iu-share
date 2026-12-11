@@ -60,4 +60,14 @@ public sealed class AuthSecurityOptions
     public int RefreshRateLimitPermits { get; set; } = 30;
 
     public int RefreshRateLimitWindowMinutes { get; set; } = 5;
+
+    public string ActiveTermsVersion { get; set; } = "1.0";
+
+    public bool OtpCleanupEnabled { get; set; } = true;
+
+    public int OtpCleanupIntervalMinutes { get; set; } = 30;
+
+    public int OtpCleanupGraceMinutes { get; set; } = 5;
+
+    public int OtpCleanupBatchSize { get; set; } = 500;
 }

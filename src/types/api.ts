@@ -72,11 +72,13 @@ export interface ProblemDetails {
 
 export interface RegisterRequest {
   fullName: string;
+  birthDate: string;
   email: string;
   password: string;
   faculty?: string | null;
   department?: string | null;
   grade?: string | null;
+  acceptedTermsVersion: string;
 }
 
 export interface RegisterResponseDto {
@@ -173,6 +175,51 @@ export interface UpdateUserProfileRequest {
   department?: string | null;
   grade?: string | null;
   avatarUrl?: string | null;
+}
+
+export interface BlockedUserDto {
+  userId: string;
+  fullName: string;
+  faculty?: string | null;
+  avatarUrl?: string | null;
+  blockedAtUtc: string;
+}
+
+export type ReportTargetType = 'User' | 'Listing';
+
+export type UserReportReason =
+  | 'Harassment'
+  | 'Spam'
+  | 'Fraud'
+  | 'InappropriateBehavior'
+  | 'Other';
+
+export type ListingReportReason =
+  | 'MisleadingInfo'
+  | 'ProhibitedItem'
+  | 'FakeListingOrFraud'
+  | 'SpamOrDuplicate'
+  | 'InappropriateMediaOrText'
+  | 'Other';
+
+export type ReportReason = UserReportReason | ListingReportReason;
+
+export type ReportStatus = 'Pending' | 'UnderReview' | 'Resolved' | 'Dismissed';
+
+export interface CreateReportRequest {
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: ReportReason;
+  description?: string | null;
+}
+
+export interface ReportCreatedDto {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: ReportReason;
+  status: ReportStatus;
+  createdAtUtc: string;
 }
 
 // =============================================================================

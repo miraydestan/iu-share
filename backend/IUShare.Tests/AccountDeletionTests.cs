@@ -40,7 +40,9 @@ public sealed class AccountDeletionTests(PostgresTestFixture fixture)
             Password: StrongPassword,
             Faculty: "İktisat Fakültesi",
             Department: "YBS",
-            Grade: "3. Sınıf"));
+            Grade: "3. Sınıf",
+            AcceptedTermsVersion: "1.0",
+            BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
 
         var regDto = await regResp.Content.ReadFromJsonAsync<RegisterResponseDto>(PostgresTestFixture.JsonOptions);
@@ -227,7 +229,9 @@ public sealed class AccountDeletionTests(PostgresTestFixture fixture)
             Password: StrongPassword,
             Faculty: null,
             Department: null,
-            Grade: null));
+            Grade: null,
+            AcceptedTermsVersion: "1.0",
+            BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.Created, reRegisterResp.StatusCode);
     }
 

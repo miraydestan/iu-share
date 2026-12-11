@@ -13,6 +13,7 @@ using IUShare.API.Services.Implementations;
 using IUShare.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -37,30 +38,43 @@ public static class ServiceCollectionExtensions
     public const string MediaUploadRateLimitPolicy = "media-upload";
     public const string CorsPolicyName = "IUShareCors";
     public const string KnownProxiesConfigKey = "ReverseProxy:KnownProxies";
+    public const string KnownNetworksConfigKey = "ReverseProxy:KnownNetworks";
+    public const string ForwardLimitConfigKey = "ReverseProxy:ForwardLimit";
 
     private static readonly JsonSerializerOptions ProblemJsonOptions = new(JsonSerializerDefaults.Web);
 
     public static IServiceCollection AddApiServices(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment? hostEnvironment = null)
     {
         services.AddHttpContextAccessor();
         services.AddMemoryCache(options => options.SizeLimit = 100_000);
         services.AddProblemDetails();
 
-        // Only trust X-Forwarded-For / X-Forwarded-Proto from explicitly configured reverse proxies.
+        // Only trust X-Forwarded-For / X-Forwarded-Proto from explicitly configured reverse proxies or networks.
         // Default loopback entries are cleared, and UseForwardedHeaders() is only activated in Program.cs
-        // when at least one valid proxy IP is explicitly configured in ReverseProxy:KnownProxies.
+        // when at least one valid proxy IP (ReverseProxy:KnownProxies) or CIDR network (ReverseProxy:KnownNetworks)
+        // is explicitly configured.
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.KnownProxies.Clear();
             options.KnownIPNetworks.Clear();
-            options.ForwardLimit = 1;
+
+            var configuredForwardLimit = configuration.GetValue<int?>(ForwardLimitConfigKey);
+            options.ForwardLimit = configuredForwardLimit is >= 1 and <= 5
+                ? configuredForwardLimit.Value
+                : 1;
 
             foreach (var ip in GetConfiguredTrustedProxies(configuration))
             {
                 options.KnownProxies.Add(ip);
+            }
+
+            foreach (var network in GetConfiguredTrustedNetworks(configuration))
+            {
+                options.KnownIPNetworks.Add(network);
             }
         });
 
@@ -206,35 +220,49 @@ public static class ServiceCollectionExtensions
             });
         });
 
-        var configuredOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-        services.AddCors(options =>
-        {
-            options.AddPolicy(CorsPolicyName, policy =>
+        services.AddCors();
+        services.AddOptions<CorsOptions>()
+            .Configure<IConfiguration, IHostEnvironment>((corsOptions, effectiveConfig, effectiveEnv) =>
             {
-                var normalizedOrigins = configuredOrigins
-                    .Where(o => !string.IsNullOrWhiteSpace(o))
-                    .Select(o => o.Trim().TrimEnd('/'))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
+                var configuredOrigins = effectiveConfig.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+                var isDevelopmentOrTesting =
+                    effectiveEnv.IsDevelopment() ||
+                    effectiveEnv.IsEnvironment("Testing");
 
-                if (normalizedOrigins.Length > 0)
+                corsOptions.AddPolicy(CorsPolicyName, policy =>
                 {
-                    policy
-                        .WithOrigins(normalizedOrigins)
-                        .AllowAnyHeader()
-                        .AllowAnyMethod()
-                        .AllowCredentials();
-                }
-                else
-                {
-                    policy
-                        .WithOrigins("http://localhost:8081", "http://localhost:19006")
-                        .AllowAnyHeader()
-                        .AllowAnyMethod()
-                        .AllowCredentials();
-                }
+                    var normalizedOrigins = configuredOrigins
+                        .Where(o => !string.IsNullOrWhiteSpace(o))
+                        .Select(o => o.Trim().TrimEnd('/'))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+
+                    if (!isDevelopmentOrTesting)
+                    {
+                        // In Staging/Production, never allow localhost/loopback or non-HTTPS origins.
+                        normalizedOrigins = normalizedOrigins
+                            .Where(IsAllowedProductionCorsOrigin)
+                            .ToArray();
+                    }
+
+                    if (normalizedOrigins.Length > 0)
+                    {
+                        policy
+                            .WithOrigins(normalizedOrigins)
+                            .AllowAnyHeader()
+                            .AllowAnyMethod()
+                            .AllowCredentials();
+                    }
+                    else if (isDevelopmentOrTesting)
+                    {
+                        policy
+                            .WithOrigins("http://localhost:8081", "http://localhost:19006")
+                            .AllowAnyHeader()
+                            .AllowAnyMethod()
+                            .AllowCredentials();
+                    }
+                });
             });
-        });
 
         services
             .AddSignalR(options =>
@@ -431,6 +459,11 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(NotificationDeliveryOptions.SectionName)
             .ValidateOnStart();
 
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<RetentionOptions>, RetentionOptionsValidator>());
+        services.AddOptions<RetentionOptions>()
+            .BindConfiguration(RetentionOptions.SectionName)
+            .ValidateOnStart();
+
         services.TryAddSingleton<ISignalRRateLimiter, SignalRRateLimiter>();
         services.TryAddSingleton<BlobServiceClient>(serviceProvider =>
         {
@@ -466,6 +499,8 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<NotificationFanoutProcessor>();
         services.TryAddSingleton<PushOutboxProcessor>();
         services.TryAddSingleton<MediaDeletionProcessor>();
+        services.TryAddSingleton<OtpCleanupProcessor>();
+        services.TryAddSingleton<RetentionCleanupProcessor>();
         services.TryAddScoped<IChatRealtimeNotifier, SignalRChatRealtimeNotifier>();
         services.TryAddScoped<INotificationRealtimeNotifier, SignalRNotificationRealtimeNotifier>();
 
@@ -480,6 +515,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICurrentUserContext, JwtCurrentUserContext>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IReportService, ReportService>();
         services.AddScoped<IListingService, ListingService>();
         services.AddScoped<IListingImageService, ListingImageService>();
         services.AddScoped<IFavoriteService, FavoriteService>();
@@ -491,6 +527,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<INotificationPreferenceService, NotificationPreferenceService>();
 
         services.AddHostedService<NotificationDeliveryWorker>();
+        services.AddHostedService<OtpCleanupWorker>();
+        services.AddHostedService<RetentionCleanupWorker>();
 
         return services;
     }
@@ -525,7 +563,19 @@ public static class ServiceCollectionExtensions
     }
 
     public static bool HasConfiguredTrustedProxies(IConfiguration configuration) =>
-        GetConfiguredTrustedProxies(configuration).Count > 0;
+        GetConfiguredTrustedProxies(configuration).Count > 0 ||
+        GetConfiguredTrustedNetworks(configuration).Count > 0;
+
+    private static bool IsAllowedProductionCorsOrigin(string origin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+               !uri.IsLoopback;
+    }
 
     private static List<IPAddress> GetConfiguredTrustedProxies(IConfiguration configuration)
     {
@@ -538,6 +588,25 @@ public static class ServiceCollectionExtensions
                 if (IPAddress.TryParse(entry?.Trim(), out var ip))
                 {
                     result.Add(ip);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static List<System.Net.IPNetwork> GetConfiguredTrustedNetworks(IConfiguration configuration)
+    {
+        var result = new List<System.Net.IPNetwork>();
+        var configuredNetworks = configuration.GetSection(KnownNetworksConfigKey).Get<string[]>();
+        if (configuredNetworks is { Length: > 0 })
+        {
+            foreach (var entry in configuredNetworks)
+            {
+                if (System.Net.IPNetwork.TryParse(entry?.Trim(), out var network) &&
+                    network.PrefixLength > 0)
+                {
+                    result.Add(network);
                 }
             }
         }

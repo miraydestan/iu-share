@@ -47,6 +47,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(120)
             .IsRequired();
 
+        builder.Property(u => u.BirthDate)
+            .HasColumnName("birth_date")
+            .HasColumnType("date");
+
         builder.Property(u => u.University)
             .HasColumnName("university")
             .HasMaxLength(150)

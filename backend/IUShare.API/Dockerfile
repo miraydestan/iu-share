@@ -15,7 +15,6 @@ RUN mkdir -p /app/storage && chown -R $APP_UID:$APP_UID /app/storage
 COPY --from=build /app/publish .
 
 ENV ASPNETCORE_URLS=http://+:5177
-ENV Storage__Provider=Local
 ENV Storage__LocalRootPath=/app/storage
 
 EXPOSE 5177

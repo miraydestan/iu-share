@@ -288,6 +288,10 @@ public sealed class IUShareWebApplicationFactory(
             configOverrides["Email:SmtpHost"] = "smtp.iushare.edu.tr";
             configOverrides["Email:SmtpPort"] = "587";
             configOverrides["Email:SecurityMode"] = "StartTls";
+            configOverrides["Storage:Provider"] = "AzureBlob";
+            configOverrides["Storage:ContainerName"] = "vefalas-media-tests";
+            configOverrides["Storage:AzureBlobConnectionString"] =
+                "DefaultEndpointsProtocol=https;AccountName=testaccount;AccountKey=dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGtleXRlc3RrZXk=;EndpointSuffix=core.windows.net";
         }
 
         if (devIdentityEnabled.HasValue)

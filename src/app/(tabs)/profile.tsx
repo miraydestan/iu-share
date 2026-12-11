@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { resolveMediaUrl } from '@/config/api';
+import { openLegalUrl } from '@/constants/legal';
 import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useFavorites } from '@/context/favorites-context';
@@ -36,6 +37,7 @@ import { listingsRefreshBus } from '@/services/listings-refresh-bus';
 import { userService } from '@/services/user-service';
 import type { ListingSummaryDto } from '@/types/api';
 import { pickImagesFromGallery, type PickedImageFile } from '@/utils/media-picker';
+import { showGalleryPermissionDeniedAlert } from '@/utils/media-permission-alert';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -179,8 +181,7 @@ export default function ProfileScreen() {
       });
 
       if (result.permissionDenied) {
-        Alert.alert(
-          'Galeri İzni Gerekli',
+        showGalleryPermissionDeniedAlert(
           'Profil fotoğrafı seçebilmek için cihazınızın fotoğraf galerisine erişim izni vermeniz gerekir.'
         );
         return;
@@ -593,6 +594,74 @@ export default function ProfileScreen() {
               <View style={styles.menuTextContainer}>
                 <Text style={styles.menuTitle}>Favorilerim</Text>
                 <Text style={styles.menuSubtitle}>Kaydettiğin kampüs ilanları</Text>
+              </View>
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              activeOpacity={0.7}
+              onPress={() => router.push('/blocked-users' as never)}
+              accessibilityLabel="Engellenen Kullanıcılar">
+              <View style={styles.menuIconContainer}>
+                <AppIcon name="block" size={17} color={BrandColors.primary} />
+              </View>
+              <View style={styles.menuTextContainer}>
+                <Text style={styles.menuTitle}>Engellenen Kullanıcılar</Text>
+                <Text style={styles.menuSubtitle}>Engellediğin kullanıcıları yönet</Text>
+              </View>
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              activeOpacity={0.7}
+              onPress={() => void openLegalUrl('terms')}
+              accessibilityLabel="Kullanım Koşulları">
+              <View style={styles.menuIconContainer}>
+                <AppIcon name="info" size={17} color={BrandColors.primary} />
+              </View>
+              <View style={styles.menuTextContainer}>
+                <Text style={styles.menuTitle}>Kullanım Koşulları</Text>
+                <Text style={styles.menuSubtitle}>Platform kullanım şartlarını görüntüle</Text>
+              </View>
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              activeOpacity={0.7}
+              onPress={() => void openLegalUrl('privacy')}
+              accessibilityLabel="Gizlilik Politikası">
+              <View style={styles.menuIconContainer}>
+                <AppIcon name="shield" size={17} color={BrandColors.primary} />
+              </View>
+              <View style={styles.menuTextContainer}>
+                <Text style={styles.menuTitle}>Gizlilik Politikası</Text>
+                <Text style={styles.menuSubtitle}>Veri güvenliği ve gizlilik ilkeleri</Text>
+              </View>
+              <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              activeOpacity={0.7}
+              onPress={() => void openLegalUrl('kvkk')}
+              accessibilityLabel="KVKK Aydınlatma Metni">
+              <View style={styles.menuIconContainer}>
+                <AppIcon name="info" size={17} color={BrandColors.primary} />
+              </View>
+              <View style={styles.menuTextContainer}>
+                <Text style={styles.menuTitle}>KVKK Aydınlatma Metni</Text>
+                <Text style={styles.menuSubtitle}>6698 sayılı Kanun kapsamında bilgilendirme</Text>
               </View>
               <AppIcon name="chevron.right" size={14} color={BrandColors.placeholder} />
             </TouchableOpacity>

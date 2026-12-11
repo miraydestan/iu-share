@@ -232,6 +232,79 @@ namespace IUShare.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.ContentReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("ReporterUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporter_user_id");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at_utc");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by_user_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Pending")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("target_type");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_content_reports");
+
+                    b.HasIndex("Status", "CreatedAtUtc")
+                        .HasDatabaseName("ix_content_reports_status_created_at_utc");
+
+                    b.HasIndex("ReporterUserId", "TargetType", "TargetId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_content_reports_reporter_target");
+
+                    b.ToTable("content_reports", (string)null);
+                });
+
             modelBuilder.Entity("IUShare.API.Models.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1368,6 +1441,10 @@ namespace IUShare.API.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("avatar_url");
 
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -1495,6 +1572,40 @@ namespace IUShare.API.Migrations
                             t.HasCheckConstraint("ck_users_failed_login_count_non_negative", "failed_login_count >= 0");
 
                             t.HasCheckConstraint("ck_users_token_version_non_negative", "token_version >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.UserBlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BlockedUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocked_user_id");
+
+                    b.Property<Guid>("BlockerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocker_user_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_blocks");
+
+                    b.HasIndex("BlockedUserId")
+                        .HasDatabaseName("ix_user_blocks_blocked_user_id");
+
+                    b.HasIndex("BlockerUserId", "BlockedUserId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_user_blocks_blocker_blocked");
+
+                    b.ToTable("user_blocks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_user_blocks_no_self_block", "blocker_user_id <> blocked_user_id");
                         });
                 });
 
@@ -1647,6 +1758,36 @@ namespace IUShare.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.UserTermsAcceptance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at_utc");
+
+                    b.Property<string>("TermsVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("terms_version");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_terms_acceptances");
+
+                    b.HasIndex("UserId", "TermsVersion")
+                        .IsUnique()
+                        .HasDatabaseName("uq_user_terms_acceptances_user_id_terms_version");
+
+                    b.ToTable("user_terms_acceptances", (string)null);
+                });
+
             modelBuilder.Entity("IUShare.API.Models.BorrowRequest", b =>
                 {
                     b.HasOne("IUShare.API.Models.User", "Borrower")
@@ -1705,6 +1846,18 @@ namespace IUShare.API.Migrations
                     b.Navigation("BorrowRequest");
 
                     b.Navigation("Listing");
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.ContentReport", b =>
+                {
+                    b.HasOne("IUShare.API.Models.User", "ReporterUser")
+                        .WithMany()
+                        .HasForeignKey("ReporterUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_content_reports_users_reporter_user_id");
+
+                    b.Navigation("ReporterUser");
                 });
 
             modelBuilder.Entity("IUShare.API.Models.Conversation", b =>
@@ -1934,6 +2087,27 @@ namespace IUShare.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("IUShare.API.Models.UserBlock", b =>
+                {
+                    b.HasOne("IUShare.API.Models.User", "BlockedUser")
+                        .WithMany()
+                        .HasForeignKey("BlockedUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_blocks_users_blocked_user_id");
+
+                    b.HasOne("IUShare.API.Models.User", "BlockerUser")
+                        .WithMany()
+                        .HasForeignKey("BlockerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_blocks_users_blocker_user_id");
+
+                    b.Navigation("BlockedUser");
+
+                    b.Navigation("BlockerUser");
+                });
+
             modelBuilder.Entity("IUShare.API.Models.UserNotificationPreference", b =>
                 {
                     b.HasOne("IUShare.API.Models.User", "User")
@@ -1954,6 +2128,18 @@ namespace IUShare.API.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_push_tokens_users_user_id");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("IUShare.API.Models.UserTermsAcceptance", b =>
+                {
+                    b.HasOne("IUShare.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_terms_acceptances_users_user_id");
 
                     b.Navigation("User");
                 });

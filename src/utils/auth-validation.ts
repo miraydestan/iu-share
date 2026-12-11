@@ -117,3 +117,118 @@ export function validateOtpCode(rawCode: string): string | null {
   }
   return null;
 }
+
+export interface BirthDateParts {
+  year: number;
+  month: number;
+  day: number;
+}
+
+export function formatBirthDateInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) {
+    return digits;
+  }
+  if (digits.length <= 4) {
+    return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+  }
+  return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`;
+}
+
+export function parseBirthDate(raw: string): BirthDateParts | null {
+  const trimmed = raw.trim();
+  let yearStr: string;
+  let monthStr: string;
+  let dayStr: string;
+
+  const dotMatch = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(trimmed);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+
+  if (dotMatch) {
+    [, dayStr, monthStr, yearStr] = dotMatch;
+  } else if (isoMatch) {
+    [, yearStr, monthStr, dayStr] = isoMatch;
+  } else {
+    return null;
+  }
+
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    candidate.getUTCFullYear() !== year ||
+    candidate.getUTCMonth() !== month - 1 ||
+    candidate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return { year, month, day };
+}
+
+export function isAtLeast18(birthDate: BirthDateParts, today: BirthDateParts): boolean {
+  let age = today.year - birthDate.year;
+  if (
+    today.month < birthDate.month ||
+    (today.month === birthDate.month && today.day < birthDate.day)
+  ) {
+    age -= 1;
+  }
+  return age >= 18;
+}
+
+function toIsoDate(parts: BirthDateParts): string {
+  const y = String(parts.year).padStart(4, '0');
+  const m = String(parts.month).padStart(2, '0');
+  const d = String(parts.day).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function validateAdultBirthDate(
+  rawBirthDate: string,
+  referenceDate: Date = new Date()
+): { error: string | null; isoDate: string | null } {
+  const trimmed = rawBirthDate.trim();
+  if (!trimmed) {
+    return { error: 'Doğum tarihi zorunludur.', isoDate: null };
+  }
+
+  const parsed = parseBirthDate(trimmed);
+  if (!parsed) {
+    return { error: 'Geçerli bir doğum tarihi girin (GG.AA.YYYY).', isoDate: null };
+  }
+
+  const today: BirthDateParts = {
+    year: referenceDate.getFullYear(),
+    month: referenceDate.getMonth() + 1,
+    day: referenceDate.getDate(),
+  };
+
+  const isFuture =
+    parsed.year > today.year ||
+    (parsed.year === today.year && parsed.month > today.month) ||
+    (parsed.year === today.year && parsed.month === today.month && parsed.day > today.day);
+
+  if (isFuture) {
+    return { error: 'Doğum tarihi gelecekte bir tarih olamaz.', isoDate: null };
+  }
+
+  if (parsed.year < 1900) {
+    return { error: 'Geçerli bir doğum tarihi girin.', isoDate: null };
+  }
+
+  if (!isAtLeast18(parsed, today)) {
+    return {
+      error: 'Vefalaş’a yalnızca 18 yaşını doldurmuş kişiler üye olabilir.',
+      isoDate: null,
+    };
+  }
+
+  return { error: null, isoDate: toIsoDate(parsed) };
+}

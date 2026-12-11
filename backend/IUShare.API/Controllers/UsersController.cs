@@ -127,4 +127,50 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         var listings = await userService.GetUserListingsAsync(id, pagination, cancellationToken);
         return Ok(listings);
     }
+
+    /// <summary>
+    /// Lists users blocked by the current authenticated user.
+    /// </summary>
+    [HttpGet("me/blocks")]
+    [Authorize]
+    [ProducesResponseType(typeof(IReadOnlyList<BlockedUserDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<BlockedUserDto>>> GetBlockedUsers(
+        CancellationToken cancellationToken)
+    {
+        var blocked = await userService.GetBlockedUsersAsync(cancellationToken);
+        return Ok(blocked);
+    }
+
+    /// <summary>
+    /// Blocks the specified user for the current authenticated user.
+    /// </summary>
+    [HttpPost("{id:guid}/block")]
+    [Authorize]
+    [ProducesResponseType(typeof(BlockedUserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BlockedUserDto>> BlockUser(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var blocked = await userService.BlockUserAsync(id, cancellationToken);
+        return Ok(blocked);
+    }
+
+    /// <summary>
+    /// Removes a user block created by the current authenticated user.
+    /// </summary>
+    [HttpDelete("{id:guid}/block")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UnblockUser(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await userService.UnblockUserAsync(id, cancellationToken);
+        return NoContent();
+    }
 }

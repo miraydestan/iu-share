@@ -1,17 +1,16 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
-export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+import {
+  ensureMediaLibraryPermissionWithDeps,
+  filterAndMapPickedAssets,
+  MAX_IMAGE_SIZE_BYTES,
+  type MappedPickedImage,
+} from '@/utils/media-picker-core';
 
-export interface PickedImageFile {
-  uri: string;
-  fileName: string;
-  mimeType: string;
-  fileSize?: number;
-  width?: number;
-  height?: number;
-  webFile?: File;
-}
+export { MAX_IMAGE_SIZE_BYTES };
+
+export type PickedImageFile = MappedPickedImage;
 
 export interface PickImageResult {
   canceled: boolean;
@@ -20,54 +19,23 @@ export interface PickImageResult {
   rejectedReason?: string;
 }
 
-const SUPPORTED_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-]);
-
-function inferMimeType(uri: string, providedMime?: string | null): string {
-  if (providedMime && SUPPORTED_MIME_TYPES.has(providedMime.toLowerCase())) {
-    return providedMime.toLowerCase() === 'image/jpg'
-      ? 'image/jpeg'
-      : providedMime.toLowerCase();
-  }
-
-  const lower = uri.toLowerCase().split('?')[0];
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  return 'image/jpeg';
-}
-
-function inferFileName(uri: string, providedName: string | null | undefined, mimeType: string): string {
-  if (providedName && providedName.trim().length > 0) {
-    return providedName.trim();
-  }
-
-  const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
-  const lastSegment = uri.split('/').pop()?.split('?')[0];
-  if (lastSegment && /\.(jpe?g|png|webp)$/i.test(lastSegment)) {
-    return lastSegment;
-  }
-
-  return `photo_${Date.now()}.${ext}`;
-}
-
 export async function pickImagesFromGallery(options?: {
   allowsMultipleSelection?: boolean;
   selectionLimit?: number;
   quality?: number;
 }): Promise<PickImageResult> {
-  if (Platform.OS !== 'web') {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      return {
-        canceled: true,
-        permissionDenied: true,
-        images: [],
-      };
-    }
+  const hasPermission = await ensureMediaLibraryPermissionWithDeps({
+    platform: Platform.OS,
+    getPermissions: () => ImagePicker.getMediaLibraryPermissionsAsync(),
+    requestPermissions: () => ImagePicker.requestMediaLibraryPermissionsAsync(),
+  });
+
+  if (!hasPermission) {
+    return {
+      canceled: true,
+      permissionDenied: true,
+      images: [],
+    };
   }
 
   const allowsMultipleSelection = options?.allowsMultipleSelection ?? false;
@@ -88,31 +56,7 @@ export async function pickImagesFromGallery(options?: {
     };
   }
 
-  const accepted: PickedImageFile[] = [];
-  let rejectedReason: string | undefined;
-
-  for (const asset of result.assets) {
-    if (asset.fileSize && asset.fileSize > MAX_IMAGE_SIZE_BYTES) {
-      rejectedReason = 'Bazı görseller 5 MB sınırını aştığı için eklenmedi.';
-      continue;
-    }
-
-    const mimeType = inferMimeType(asset.uri, asset.mimeType);
-    if (!SUPPORTED_MIME_TYPES.has(mimeType)) {
-      rejectedReason = 'Yalnızca JPG, PNG ve WebP görseller desteklenir.';
-      continue;
-    }
-
-    accepted.push({
-      uri: asset.uri,
-      fileName: inferFileName(asset.uri, asset.fileName, mimeType),
-      mimeType,
-      fileSize: asset.fileSize,
-      width: asset.width,
-      height: asset.height,
-      webFile: asset.file,
-    });
-  }
+  const { images: accepted, rejectedReason } = filterAndMapPickedAssets(result.assets);
 
   return {
     canceled: accepted.length === 0 && !rejectedReason,

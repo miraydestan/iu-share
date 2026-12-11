@@ -144,6 +144,12 @@ public sealed class EmailOptionsValidator(IHostEnvironment hostEnvironment) : IV
             {
                 failures.Add("Email:Username and Email:Password must either both be set or both be omitted.");
             }
+            else if (hasPassword &&
+                     (options.Password!.Contains("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
+                      options.Password.Contains("YOUR_SECRET", StringComparison.OrdinalIgnoreCase)))
+            {
+                failures.Add("Email:Password must not use a placeholder value.");
+            }
         }
 
         return failures.Count > 0

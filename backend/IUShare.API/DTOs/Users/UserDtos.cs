@@ -34,3 +34,10 @@ public sealed record UpdateUserProfileRequest(
     string? Department,
     string? Grade,
     string? AvatarUrl);
+
+public sealed record BlockedUserDto(
+    Guid UserId,
+    string FullName,
+    string? Faculty,
+    string? AvatarUrl,
+    DateTime BlockedAtUtc);

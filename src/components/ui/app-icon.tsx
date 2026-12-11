@@ -53,7 +53,8 @@ export type AppIconName =
   | 'trash'
   | 'photo'
   | 'star'
-  | 'star.fill';
+  | 'star.fill'
+  | 'block';
 
 interface IconConfig {
   ios: SFSymbol;
@@ -63,6 +64,7 @@ interface IconConfig {
 
 const ICON_MAPPING: Record<AppIconName, IconConfig> = {
   tag: { ios: 'tag', android: 'sell', web: 'sell' },
+  block: { ios: 'nosign', android: 'block', web: 'block' },
   key: { ios: 'key', android: 'key', web: 'key' },
   book: { ios: 'book', android: 'book', web: 'book' },
   laptop: { ios: 'laptopcomputer', android: 'laptop', web: 'laptop' },

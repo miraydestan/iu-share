@@ -28,16 +28,34 @@ public sealed class StorageOptions
     public int MaxImagesPerListing { get; set; } = 8;
 
     public int MaxAttachmentsPerMessage { get; set; } = 4;
+
+    /// <summary>
+    /// Operational cleanup window (in days) for completed technical media deletion outbox records.
+    /// Not a legal data retention period.
+    /// </summary>
+    public int CompletedDeletionOutboxRetentionDays { get; set; } = 14;
 }
 
-public sealed partial class StorageOptionsValidator : IValidateOptions<StorageOptions>
+public sealed partial class StorageOptionsValidator(IHostEnvironment? hostEnvironment = null) : IValidateOptions<StorageOptions>
 {
+    private bool IsDevelopmentOrTesting =>
+        hostEnvironment is null ||
+        hostEnvironment.IsDevelopment() ||
+        hostEnvironment.IsEnvironment("Testing");
+
     public ValidateOptionsResult Validate(string? name, StorageOptions options)
     {
         var failures = new List<string>();
 
         if (string.Equals(options.Provider, StorageOptions.LocalProvider, StringComparison.OrdinalIgnoreCase))
         {
+            if (!IsDevelopmentOrTesting)
+            {
+                failures.Add(
+                    $"Storage:Provider '{StorageOptions.LocalProvider}' is permitted only in Development and Testing environments. " +
+                    $"Use '{StorageOptions.AzureBlobProvider}' in Production.");
+            }
+
             if (string.IsNullOrWhiteSpace(options.LocalRootPath))
             {
                 failures.Add("Storage:LocalRootPath must not be empty.");

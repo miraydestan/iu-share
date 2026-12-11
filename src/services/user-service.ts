@@ -1,5 +1,6 @@
 import { apiClient } from '@/services/api-client';
 import type {
+  BlockedUserDto,
   ListingSummaryDto,
   PagedResponse,
   PaginationQuery,
@@ -44,5 +45,17 @@ export const userService = {
       page: pagination.page,
       pageSize: pagination.pageSize,
     });
+  },
+
+  getBlockedUsers(): Promise<BlockedUserDto[]> {
+    return apiClient.get<BlockedUserDto[]>('/api/users/me/blocks');
+  },
+
+  blockUser(userId: string): Promise<BlockedUserDto> {
+    return apiClient.post<BlockedUserDto>(`/api/users/${userId}/block`);
+  },
+
+  unblockUser(userId: string): Promise<void> {
+    return apiClient.delete<void>(`/api/users/${userId}/block`);
   },
 };

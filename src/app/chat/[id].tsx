@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ReportModal } from '@/components/report-modal';
 import { AppIcon } from '@/components/ui/app-icon';
 import { buildAuthorizedImageSource, resolveMediaUrl } from '@/config/api';
 import { useAuth } from '@/context/auth-context';
@@ -36,6 +37,7 @@ import {
 import { messagingService } from '@/services/messaging-service';
 import { signalRClient } from '@/services/signalr-client';
 import { tokenStorage } from '@/services/token-storage';
+import { userService } from '@/services/user-service';
 import type { ConversationDto, MessageDto } from '@/types/api';
 import {
   CHAT_NEAR_BOTTOM_THRESHOLD,
@@ -51,6 +53,7 @@ import {
   pickImagesFromGallery,
   type PickedImageFile,
 } from '@/utils/media-picker';
+import { showGalleryPermissionDeniedAlert } from '@/utils/media-permission-alert';
 
 const MESSAGE_PAGE_SIZE = 30;
 const MAX_CHAT_PHOTOS = 4;
@@ -132,6 +135,7 @@ export default function ChatDetailScreen() {
   const scrollOffsetYRef = useRef(0);
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
+  const [reportUserModalVisible, setReportUserModalVisible] = useState(false);
   const initialScrollStatusRef = useRef<'pending' | 'anchoring' | 'done'>('pending');
   const pendingAutoScrollRef = useRef<{ animated: boolean } | null>(null);
   const prependAnchorRef = useRef<{
@@ -648,8 +652,7 @@ export default function ChatDetailScreen() {
     });
 
     if (result.permissionDenied) {
-      Alert.alert(
-        'Galeri İzni Gerekli',
+      showGalleryPermissionDeniedAlert(
         'Fotoğraf gönderebilmek için cihaz ayarlarından galeri erişimine izin verin.'
       );
       return;
@@ -1126,6 +1129,44 @@ export default function ChatDetailScreen() {
             <AppIcon name="tag" size={16} color="#0A2540" />
           </TouchableOpacity>
         )}
+
+        <TouchableOpacity
+          style={styles.headerReportButton}
+          onPress={() => setReportUserModalVisible(true)}
+          activeOpacity={0.75}
+          accessibilityLabel="Kullanıcıyı Şikâyet Et">
+          <AppIcon name="info" size={16} color="#B45309" />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.headerBlockButton}
+          onPress={() => {
+            Alert.alert(
+              'Kullanıcıyı Engelle',
+              `${other.fullName} adlı kullanıcıyı engellemek istediğinize emin misiniz? Engellediğinizde birbirinize mesaj gönderemezsiniz.`,
+              [
+                { text: 'Vazgeç', style: 'cancel' },
+                {
+                  text: 'Engelle',
+                  style: 'destructive',
+                  onPress: () => {
+                    void (async () => {
+                      try {
+                        await userService.blockUser(other.id);
+                        Alert.alert('Kullanıcı Engellendi', `${other.fullName} engellendi.`);
+                      } catch (err) {
+                        Alert.alert('İşlem Başarısız', getErrorMessage(err, 'Kullanıcı engellenemedi.'));
+                      }
+                    })();
+                  },
+                },
+              ]
+            );
+          }}
+          activeOpacity={0.75}
+          accessibilityLabel="Kullanıcıyı Engelle">
+          <AppIcon name="block" size={16} color="#DC2626" />
+        </TouchableOpacity>
       </View>
 
       {/* Bağlantı Uyarı Şeridi */}
@@ -1367,6 +1408,14 @@ export default function ChatDetailScreen() {
           )}
         </View>
       </Modal>
+
+      <ReportModal
+        visible={reportUserModalVisible}
+        targetType="User"
+        targetId={other.id}
+        targetLabel={other.fullName}
+        onClose={() => setReportUserModalVisible(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -1468,6 +1517,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
+  },
+  headerBlockButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FEF2F2',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  headerReportButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFFBEB',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
   },
   headerUserContainer: {
     flex: 1,

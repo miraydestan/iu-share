@@ -1,3 +1,4 @@
+using System.Globalization;
 using IUShare.API.DTOs.Auth;
 using IUShare.API.Exceptions;
 using IUShare.API.Options;
@@ -7,12 +8,16 @@ namespace IUShare.API.Validators;
 
 public static class AuthValidator
 {
-    public static string ValidateRegisterRequest(
+    private static readonly DateOnly MinimumAllowedBirthDate = new(1900, 1, 1);
+
+    public static (string NormalizedEmail, DateOnly BirthDate) ValidateRegisterRequest(
         RegisterRequest request,
         IUniversityEmailValidator emailValidator,
-        AuthSecurityOptions options)
+        AuthSecurityOptions options,
+        DateOnly? todayUtc = null)
     {
         var errors = new Dictionary<string, List<string>>();
+        var today = todayUtc ?? DateOnly.FromDateTime(DateTime.UtcNow);
 
         if (string.IsNullOrWhiteSpace(request.FullName))
         {
@@ -22,6 +27,8 @@ public static class AuthValidator
         {
             AddError(errors, "fullName", "FullName must be between 2 and 120 characters.");
         }
+
+        var birthDate = ValidateBirthDate(request.BirthDate, today, errors);
 
         var emailResult = emailValidator.ValidateUniversityEmail(request.Email);
         if (!emailResult.IsValid)
@@ -46,8 +53,74 @@ public static class AuthValidator
             AddError(errors, "grade", "Grade must not exceed 50 characters.");
         }
 
+        var activeTermsVersion = (options.ActiveTermsVersion ?? string.Empty).Trim();
+        var acceptedTermsVersion = (request.AcceptedTermsVersion ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(acceptedTermsVersion))
+        {
+            AddError(errors, "acceptedTermsVersion", "Kullanım Koşulları onayı zorunludur.");
+        }
+        else if (!string.Equals(acceptedTermsVersion, activeTermsVersion, StringComparison.Ordinal))
+        {
+            AddError(errors, "acceptedTermsVersion", "Geçersiz Kullanım Koşulları sürümü.");
+        }
+
         ThrowIfAny(errors);
-        return emailResult.NormalizedEmail!;
+        return (emailResult.NormalizedEmail!, birthDate!.Value);
+    }
+
+    public static bool IsAtLeast18(DateOnly birthDate, DateOnly today)
+    {
+        var age = today.Year - birthDate.Year;
+        if (birthDate > today.AddYears(-age))
+        {
+            age--;
+        }
+
+        return age >= 18;
+    }
+
+    private static DateOnly? ValidateBirthDate(
+        string? rawBirthDate,
+        DateOnly today,
+        Dictionary<string, List<string>> errors)
+    {
+        var trimmed = (rawBirthDate ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            AddError(errors, "birthDate", "Doğum tarihi zorunludur.");
+            return null;
+        }
+
+        if (!DateOnly.TryParseExact(
+                trimmed,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var birthDate))
+        {
+            AddError(errors, "birthDate", "Geçerli bir doğum tarihi girin (YYYY-AA-GG).");
+            return null;
+        }
+
+        if (birthDate > today)
+        {
+            AddError(errors, "birthDate", "Doğum tarihi gelecekte bir tarih olamaz.");
+            return null;
+        }
+
+        if (birthDate < MinimumAllowedBirthDate)
+        {
+            AddError(errors, "birthDate", "Geçerli bir doğum tarihi girin.");
+            return null;
+        }
+
+        if (!IsAtLeast18(birthDate, today))
+        {
+            AddError(errors, "birthDate", "Vefalaş'a yalnızca 18 yaşını doldurmuş kişiler üye olabilir.");
+            return null;
+        }
+
+        return birthDate;
     }
 
     public static (string NormalizedEmail, string NormalizedCode) ValidateVerifyEmailRequest(

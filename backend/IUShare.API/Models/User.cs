@@ -12,6 +12,8 @@ public class User
 
     public string FullName { get; set; } = string.Empty;
 
+    public DateOnly? BirthDate { get; set; }
+
     public string University { get; set; } = "İstanbul Üniversitesi";
 
     public string? Faculty { get; set; }

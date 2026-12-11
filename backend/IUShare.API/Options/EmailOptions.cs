@@ -36,7 +36,8 @@ public sealed class EmailOptions
     public string? Username { get; set; }
 
     /// <summary>
-    /// SMTP password supplied via .NET User Secrets or environment variables. Never hardcode in appsettings.
+    /// SMTP password supplied via .NET User Secrets or a secret manager reference
+    /// (e.g., Azure Container Apps secretRef). Never hardcode in appsettings or plain-text env vars.
     /// </summary>
     public string? Password { get; set; }
 

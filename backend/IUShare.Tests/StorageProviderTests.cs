@@ -121,6 +121,54 @@ public sealed class StorageProviderTests
         Assert.True(result.Succeeded);
     }
 
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    public void StorageOptionsValidator_AllowsLocalProviderInDevelopmentAndTesting(string environmentName)
+    {
+        var validator = new StorageOptionsValidator(new TestHostEnvironment(environmentName));
+        var options = new StorageOptions
+        {
+            Provider = StorageOptions.LocalProvider,
+            LocalRootPath = "storage"
+        };
+
+        var result = validator.Validate(null, options);
+        Assert.True(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void StorageOptionsValidator_RejectsLocalProviderOutsideDevelopmentAndTesting(string environmentName)
+    {
+        var validator = new StorageOptionsValidator(new TestHostEnvironment(environmentName));
+        var options = new StorageOptions
+        {
+            Provider = StorageOptions.LocalProvider,
+            LocalRootPath = "storage"
+        };
+
+        var result = validator.Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, f => f.Contains("Storage:Provider", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void StorageOptionsValidator_AcceptsAzureBlobConfigurationInProduction()
+    {
+        var validator = new StorageOptionsValidator(new TestHostEnvironment("Production"));
+        var options = new StorageOptions
+        {
+            Provider = StorageOptions.AzureBlobProvider,
+            AzureBlobConnectionString = DummyConnectionString,
+            ContainerName = "vefalas-media"
+        };
+
+        var result = validator.Validate(null, options);
+        Assert.True(result.Succeeded);
+    }
+
     [Fact]
     public void StorageOptionsValidator_AcceptsValidAzureBlobConfiguration()
     {
@@ -524,5 +572,13 @@ public sealed class StorageProviderTests
             values = null;
             return false;
         }
+    }
+
+    private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "IUShare.API";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

@@ -29,4 +29,15 @@ public interface IUserService
         Guid userId,
         PaginationQuery pagination,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<BlockedUserDto>> GetBlockedUsersAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<BlockedUserDto> BlockUserAsync(
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
+
+    Task UnblockUserAsync(
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
 }

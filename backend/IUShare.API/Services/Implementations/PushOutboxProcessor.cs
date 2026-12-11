@@ -463,16 +463,40 @@ public sealed class PushOutboxProcessor(
             data["referenceId"] = notification.ReferenceId.Value.ToString();
         }
 
+        var (pushTitle, pushBody) = BuildMinimizedPushText(notification);
+
         return new ExpoPushMessage
         {
             To = token.ExpoPushToken,
-            Title = notification.Title,
-            Body = notification.Body,
+            Title = pushTitle,
+            Body = pushBody,
             Data = data,
             ChannelId = NotificationRules.ResolveChannelId(notification.Type),
             TtlSeconds = cfg.MaxPushAgeHours * 3600
         };
     }
+
+    /// <summary>
+    /// Minimizes personal data sent to external push relays (Expo/APNs/FCM) by omitting
+    /// actor names, listing titles, and message contents while preserving deep-link metadata.
+    /// </summary>
+    internal static (string Title, string Body) BuildMinimizedPushText(Notification notification) =>
+        notification.Type switch
+        {
+            NotificationType.NewMessage => ("Yeni mesajın var", "Uygulamada yeni bir mesajın var."),
+            NotificationType.NewListing => ("Yeni ilan", "Kampüste yeni bir ilan paylaşıldı."),
+            NotificationType.BorrowNeedCreated => ("Yeni ödünç talebi", "Yeni bir ödünç talebi oluşturuldu."),
+            NotificationType.BorrowRequestReceived => ("Yeni talep", "İlanın için yeni bir talep aldın."),
+            NotificationType.BorrowRequestApproved => ("Talebin onaylandı", "Gönderdiğin talep onaylandı."),
+            NotificationType.BorrowRequestRejected => ("Talep güncellendi", "Gönderdiğin talebin durumu güncellendi."),
+            NotificationType.BorrowHandedOver => ("İşlem güncellendi", "Ödünç işlemin için teslim kaydı oluşturuldu."),
+            NotificationType.BorrowReturnRequested => ("İade talebi", "Ödünç işlemin için iade talebi oluşturuldu."),
+            NotificationType.BorrowReturned => ("İade onaylandı", "Ödünç işleminin iadesi tamamlandı."),
+            NotificationType.BorrowOverdue => ("İade hatırlatması", "Bir ödünç işleminin iade süresi geçti."),
+            NotificationType.ListingFavorited => ("İlan etkileşimi", "İlanın favorilere eklendi."),
+            NotificationType.System => ("Vefalaş", "Yeni bir sistem bildirimin var."),
+            _ => ("Vefalaş", "Yeni bir bildirimin var.")
+        };
 
     private static void ApplyTicket(
         ApplicationDbContext db,

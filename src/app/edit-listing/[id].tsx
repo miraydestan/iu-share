@@ -42,6 +42,7 @@ import type {
   UpdateListingRequest,
 } from '@/types/api';
 import { pickImagesFromGallery } from '@/utils/media-picker';
+import { showGalleryPermissionDeniedAlert } from '@/utils/media-permission-alert';
 
 const MAX_EDIT_IMAGES = 8;
 
@@ -148,8 +149,7 @@ export default function EditListingScreen() {
     });
 
     if (picked.permissionDenied) {
-      Alert.alert(
-        'Galeri İzni Gerekli',
+      showGalleryPermissionDeniedAlert(
         'Fotoğraf yüklemek için cihaz ayarlarından galeri izni vermeniz gerekiyor.'
       );
       return;

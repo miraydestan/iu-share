@@ -54,6 +54,7 @@ public sealed class NotificationDeliveryWorker(
                 if (timeProvider.GetUtcNow() >= nextPurgeAt)
                 {
                     await outboxProcessor.PurgeAsync(stoppingToken);
+                    await mediaDeletionProcessor.PurgeCompletedAsync(stoppingToken);
                     nextPurgeAt = timeProvider.GetUtcNow().Add(PurgeInterval);
                 }
             }

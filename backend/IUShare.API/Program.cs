@@ -4,7 +4,7 @@ using IUShare.API.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddApiServices(builder.Configuration);
+builder.Services.AddApiServices(builder.Configuration, builder.Environment);
 builder.Services.AddAuthenticationFoundation();
 builder.Services.AddApplicationServices();
 builder.Services.AddDatabase(builder.Configuration);

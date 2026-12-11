@@ -16,10 +16,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { ACTIVE_TERMS_VERSION, openLegalUrl } from '@/constants/legal';
 import { BrandColors, BrandFonts } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { getErrorMessage } from '@/services/api-error';
 import {
+  formatBirthDateInput,
+  validateAdultBirthDate,
   validateStrongPassword,
   validateUniversityEmail,
 } from '@/utils/auth-validation';
@@ -29,6 +32,7 @@ export default function RegisterScreen() {
   const { register } = useAuth();
 
   const [fullName, setFullName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -37,6 +41,7 @@ export default function RegisterScreen() {
   const [grade, setGrade] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -55,6 +60,12 @@ export default function RegisterScreen() {
     const trimmedName = fullName.trim();
     if (trimmedName.length < 2 || trimmedName.length > 120) {
       setErrorMessage('Ad ve soyad 2 ile 120 karakter arasında olmalıdır.');
+      return;
+    }
+
+    const birthDateResult = validateAdultBirthDate(birthDate);
+    if (birthDateResult.error || !birthDateResult.isoDate) {
+      setErrorMessage(birthDateResult.error ?? 'Geçerli bir doğum tarihi girin.');
       return;
     }
 
@@ -90,15 +101,22 @@ export default function RegisterScreen() {
       return;
     }
 
+    if (!acceptedTerms) {
+      setErrorMessage('Kayıt olabilmek için Kullanım Koşulları’nı okuyup kabul etmelisiniz.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const response = await register({
         fullName: trimmedName,
+        birthDate: birthDateResult.isoDate,
         email: email.trim(),
         password,
         faculty: faculty.trim() || null,
         department: department.trim() || null,
         grade: grade.trim() || null,
+        acceptedTermsVersion: ACTIVE_TERMS_VERSION,
       });
 
       router.replace({
@@ -178,6 +196,25 @@ export default function RegisterScreen() {
                   editable={!isSubmitting}
                 />
               </View>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Doğum Tarihi *</Text>
+              <View style={styles.inputWrapper}>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="GG.AA.YYYY (Örn: 15.05.2004)"
+                  placeholderTextColor="#94A3B8"
+                  value={birthDate}
+                  onChangeText={(text) => setBirthDate(formatBirthDateInput(text))}
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  editable={!isSubmitting}
+                />
+              </View>
+              <Text style={styles.fieldHint}>
+                Vefalaş&apos;a yalnızca 18 yaşını doldurmuş kişiler üye olabilir.
+              </Text>
             </View>
 
             <View style={styles.inputGroup}>
@@ -292,8 +329,55 @@ export default function RegisterScreen() {
               </View>
             </View>
 
+            <View style={styles.legalSection}>
+              <View style={styles.termsRow}>
+                <TouchableOpacity
+                  style={[styles.checkbox, acceptedTerms && styles.checkboxChecked]}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setAcceptedTerms((prev) => !prev);
+                    setErrorMessage(null);
+                  }}
+                  disabled={isSubmitting}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: acceptedTerms }}
+                  accessibilityLabel="Kullanım Koşullarını okudum ve kabul ediyorum">
+                  {acceptedTerms ? (
+                    <AppIcon name="check" size={14} color="#FFFFFF" />
+                  ) : null}
+                </TouchableOpacity>
+                <Text style={styles.termsText}>
+                  <Text
+                    style={styles.legalLink}
+                    onPress={() => void openLegalUrl('terms')}>
+                    Kullanım Koşulları
+                  </Text>
+                  &apos;nı (Sürüm {ACTIVE_TERMS_VERSION}) okudum ve kabul ediyorum.
+                </Text>
+              </View>
+
+              <Text style={styles.infoLinksText}>
+                Kişisel verilerinizin işlenmesine dair{' '}
+                <Text
+                  style={styles.legalLink}
+                  onPress={() => void openLegalUrl('kvkk')}>
+                  KVKK Aydınlatma Metni
+                </Text>
+                {' '}ve{' '}
+                <Text
+                  style={styles.legalLink}
+                  onPress={() => void openLegalUrl('privacy')}>
+                  Gizlilik Politikası
+                </Text>
+                &apos;nı inceleyebilirsiniz.
+              </Text>
+            </View>
+
             <TouchableOpacity
-              style={[styles.primaryButton, isSubmitting && styles.primaryButtonDisabled]}
+              style={[
+                styles.primaryButton,
+                (isSubmitting || !acceptedTerms) && styles.primaryButtonDisabled,
+              ]}
               activeOpacity={0.88}
               onPress={() => void handleRegister()}
               disabled={isSubmitting}>
@@ -453,6 +537,48 @@ const styles = StyleSheet.create({
     color: '#64748B',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  legalSection: {
+    marginTop: 4,
+    marginBottom: 8,
+    gap: 10,
+  },
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: BrandColors.primary,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  checkboxChecked: {
+    backgroundColor: BrandColors.primary,
+  },
+  termsText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.text,
+  },
+  infoLinksText: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: BrandFonts.medium,
+    color: BrandColors.textMuted,
+  },
+  legalLink: {
+    color: BrandColors.primary,
+    fontFamily: BrandFonts.semibold,
+    textDecorationLine: 'underline',
   },
   primaryButton: {
     backgroundColor: BrandColors.accent,

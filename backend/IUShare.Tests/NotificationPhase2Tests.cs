@@ -553,7 +553,9 @@ public sealed class NotificationPhase2Tests(PostgresTestFixture fixture)
             password,
             "İktisat Fakültesi",
             "YBS",
-            "3. Sınıf"));
+            "3. Sınıf",
+            "1.0",
+            "2000-01-15"));
 
         var code = fixture.EmailSender.ExtractLatestSixDigitCode(registerEmail);
         await client.PostAsJsonAsync("/api/auth/verify-email", new VerifyEmailRequest(registerEmail, code));

@@ -186,6 +186,30 @@ public sealed class AuthFoundationTests(PostgresTestFixture fixture, ITestOutput
         Assert.Contains(result.Failures!, f => f.Contains("Username", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("CHANGE_ME_SMTP_PASSWORD")]
+    [InlineData("YOUR_SECRET_VALUE")]
+    public void EmailOptionsValidator_RejectsPlaceholderSmtpPasswordWithoutLeakingSecret(string placeholderPassword)
+    {
+        var validator = new EmailOptionsValidator(new StubHostEnvironment("Production"));
+        var options = new EmailOptions
+        {
+            Provider = EmailOptions.SmtpProvider,
+            FromAddress = "noreply@iushare.edu.tr",
+            FromName = "Vefalaş",
+            SmtpHost = "smtp-relay.brevo.com",
+            SmtpPort = 587,
+            SecurityMode = SmtpSecurityMode.StartTls,
+            Username = "smtp-user",
+            Password = placeholderPassword
+        };
+
+        var result = validator.Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, f => f.Contains("Email:Password", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Failures!, f => f.Contains(placeholderPassword, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AuthSecurityOptionsValidator_AcceptsDefaultsAndRejectsInvalidDnsDomainsAndCooldowns()
     {

@@ -58,7 +58,9 @@ public sealed class RealtimeMessagingAndMediaTests(PostgresTestFixture fixture)
             password,
             "Mühendislik Fakültesi",
             "Bilgisayar Mühendisliği",
-            "3. Sınıf"));
+            "3. Sınıf",
+            "1.0",
+            "2000-01-15"));
         Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
         var regDto = (await regResp.Content.ReadFromJsonAsync<RegisterResponseDto>(PostgresTestFixture.JsonOptions))!;
 

@@ -36,6 +36,7 @@ import type {
   CreateListingRequest,
 } from '@/types/api';
 import { pickImagesFromGallery, type PickedImageFile } from '@/utils/media-picker';
+import { showGalleryPermissionDeniedAlert } from '@/utils/media-permission-alert';
 
 const MAX_IMAGES = 8;
 
@@ -85,8 +86,7 @@ export default function CreateListingScreen() {
     });
 
     if (result.permissionDenied) {
-      Alert.alert(
-        'Galeri İzni Gerekli',
+      showGalleryPermissionDeniedAlert(
         'İlana fotoğraf eklemek için cihaz ayarlarından galeri izni vermeniz gerekiyor.'
       );
       return;

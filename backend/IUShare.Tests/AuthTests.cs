@@ -49,7 +49,8 @@ public sealed class AuthTests(PostgresTestFixture fixture)
             Password: StrongPassword,
             Faculty: "İktisat Fakültesi",
             Department: "Yönetim Bilişim Sistemleri",
-            Grade: "3. Sınıf"));
+            Grade: "3. Sınıf",
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
@@ -102,7 +103,8 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         var staffResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
             FullName: "Istanbul Staff",
             Email: staffEmail,
-            Password: StrongPassword));
+            Password: StrongPassword,
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.Created, staffResp.StatusCode);
         var staffDto = (await staffResp.Content.ReadFromJsonAsync<RegisterResponseDto>(PostgresTestFixture.JsonOptions))!;
         Assert.Equal($"staff.{tag}@istanbul.edu.tr", staffDto.Email);
@@ -120,7 +122,8 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
             FullName: "Bad Domain Student",
             Email: badEmail,
-            Password: StrongPassword));
+            Password: StrongPassword,
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -138,7 +141,8 @@ public sealed class AuthTests(PostgresTestFixture fixture)
             var weakResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
                 FullName: "Weak Password",
                 Email: email,
-                Password: weak));
+                Password: weak,
+                AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
             Assert.Equal(HttpStatusCode.BadRequest, weakResp.StatusCode);
         }
 
@@ -146,14 +150,16 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         var firstResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
             FullName: "Original Student",
             Email: email,
-            Password: StrongPassword));
+            Password: StrongPassword,
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.Created, firstResp.StatusCode);
 
         // Duplicate registration (case-insensitive) fails with 409 Conflict
         var dupResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
             FullName: "Duplicate Student",
             Email: email.ToUpperInvariant(),
-            Password: StrongPassword));
+            Password: StrongPassword,
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.Conflict, dupResp.StatusCode);
     }
 
@@ -173,7 +179,8 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
             FullName: "SMTP Fail Student",
             Email: email,
-            Password: StrongPassword));
+            Password: StrongPassword,
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
 
@@ -267,7 +274,7 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         var email = $"expiry.{tag}@ogr.iu.edu.tr";
 
         var regResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
-            "Expiry Student", email, StrongPassword));
+            "Expiry Student", email, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
         var firstOtp = fakeEmail.ExtractLatestSixDigitCode(email);
 
@@ -314,7 +321,7 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         using (var regClient = factory.CreateClient())
         {
             var regResp = await regClient.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
-                "Concurrent Resend Student", email, StrongPassword));
+                "Concurrent Resend Student", email, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
             Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
         }
 
@@ -842,6 +849,98 @@ public sealed class AuthTests(PostgresTestFixture fixture)
         Assert.Equal(HttpStatusCode.TooManyRequests, throttledLogin.StatusCode);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Register_WithoutTermsAcceptance_ReturnsBadRequestAndDoesNotCreateUser(string? acceptedTermsVersion)
+    {
+        using var client = fixture.CreateClient();
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        var email = $"noterms.{tag}@ogr.iu.edu.tr";
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
+            FullName: "No Terms Student",
+            Email: email,
+            Password: StrongPassword,
+            AcceptedTermsVersion: acceptedTermsVersion,
+            BirthDate: "2000-01-15"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            Assert.False(await db.Users.AnyAsync(u => u.Email == email));
+        });
+    }
+
+    [Theory]
+    [InlineData("0.9")]
+    [InlineData("2.0")]
+    [InlineData("arbitrary")]
+    public async Task Register_WithInvalidTermsVersion_ReturnsBadRequestAndDoesNotCreateUser(string invalidVersion)
+    {
+        using var client = fixture.CreateClient();
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        var email = $"badterms.{tag}@ogr.iu.edu.tr";
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
+            FullName: "Invalid Terms Student",
+            Email: email,
+            Password: StrongPassword,
+            AcceptedTermsVersion: invalidVersion,
+            BirthDate: "2000-01-15"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            Assert.False(await db.Users.AnyAsync(u => u.Email == email));
+        });
+    }
+
+    [Fact]
+    public async Task Register_WithValidTermsAcceptance_PersistsVersionAndServerUtcTimestamp()
+    {
+        var fixedNow = new DateTimeOffset(2026, 12, 11, 9, 30, 0, TimeSpan.Zero);
+        var clock = new MutableTimeProvider(fixedNow);
+        var fakeEmail = new FakeEmailSender();
+        await using var factory = fixture.CreateFactoryForEnvironment(
+            "Testing",
+            devIdentityEnabled: true,
+            extraConfigOverrides: new Dictionary<string, string?>
+            {
+                ["AuthSecurity:RegisterRateLimitPermits"] = "100"
+            },
+            fakeEmailSender: fakeEmail,
+            timeProvider: clock);
+
+        using var client = factory.CreateClient();
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        var email = $"termsok.{tag}@ogr.iu.edu.tr";
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
+            FullName: "Terms Accepted Student",
+            Email: email,
+            Password: StrongPassword,
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var dto = (await response.Content.ReadFromJsonAsync<RegisterResponseDto>(PostgresTestFixture.JsonOptions))!;
+
+        await fixture.ExecuteDbAsync(async db =>
+        {
+            var acceptance = await db.UserTermsAcceptances
+                .AsNoTracking()
+                .SingleOrDefaultAsync(a => a.UserId == dto.UserId);
+
+            Assert.NotNull(acceptance);
+            Assert.Equal("1.0", acceptance!.TermsVersion);
+            Assert.Equal(DateTimeKind.Utc, acceptance.AcceptedAtUtc.Kind);
+            Assert.Equal(fixedNow.UtcDateTime, acceptance.AcceptedAtUtc);
+        });
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
@@ -860,7 +959,8 @@ public sealed class AuthTests(PostgresTestFixture fixture)
             Password: StrongPassword,
             Faculty: "İktisat Fakültesi",
             Department: "Yönetim Bilişim Sistemleri",
-            Grade: "3. Sınıf"));
+            Grade: "3. Sınıf",
+            AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
 
         Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
         var otp = sender.ExtractLatestSixDigitCode(email);

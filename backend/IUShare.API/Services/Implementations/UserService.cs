@@ -10,6 +10,7 @@ using IUShare.API.Services.Interfaces;
 using IUShare.API.Validators;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace IUShare.API.Services.Implementations;
 
@@ -85,11 +86,16 @@ public sealed class UserService(
         var previousAvatarUrl = user.AvatarUrl;
 
         StoredFileResult stored;
-        await using (var stream = file.OpenReadStream())
+        await using (var rawStream = file.OpenReadStream())
+        await using (var sanitizedStream = await ImageMetadataSanitizer.StripMetadataAsync(
+            rawStream,
+            validated.CanonicalContentType,
+            "file",
+            cancellationToken))
         {
             stored = await fileStorage.SaveAsync(
                 MediaStoragePaths.BuildAvatarCategoryDirectory(currentUserId),
-                stream,
+                sanitizedStream,
                 validated.CanonicalExtension,
                 cancellationToken);
         }
@@ -276,8 +282,13 @@ public sealed class UserService(
             .Where(t => t.UserId == currentUserId)
             .ExecuteDeleteAsync(cancellationToken);
 
+        await dbContext.UserBlocks
+            .Where(b => b.BlockerUserId == currentUserId || b.BlockedUserId == currentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
         user.Email = $"deleted-{currentUserId:N}@deleted.vefalas.local";
         user.FullName = "Silinmiş Kullanıcı";
+        user.BirthDate = null;
         user.PasswordHash = null;
         user.Faculty = null;
         user.Department = null;
@@ -533,4 +544,125 @@ public sealed class UserService(
             user.IsVerifiedStudent,
             user.CreatedAtUtc,
             user.UpdatedAtUtc);
+
+    public async Task<IReadOnlyList<BlockedUserDto>> GetBlockedUsersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+
+        return await dbContext.UserBlocks
+            .AsNoTracking()
+            .Where(b => b.BlockerUserId == currentUserId &&
+                        b.BlockedUser.IsActive &&
+                        b.BlockedUser.DeletedAtUtc == null)
+            .OrderByDescending(b => b.CreatedAtUtc)
+            .Select(b => new BlockedUserDto(
+                b.BlockedUserId,
+                b.BlockedUser.FullName,
+                b.BlockedUser.Faculty,
+                b.BlockedUser.AvatarUrl,
+                b.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<BlockedUserDto> BlockUserAsync(
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+
+        if (targetUserId == Guid.Empty)
+        {
+            throw new ValidationException("userId", "Geçerli bir kullanıcı kimliği gereklidir.");
+        }
+
+        if (targetUserId == currentUserId)
+        {
+            throw new ValidationException("userId", "Kendinizi engelleyemezsiniz.");
+        }
+
+        var targetUser = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == targetUserId && u.IsActive && u.DeletedAtUtc == null)
+            .Select(u => new
+            {
+                u.Id,
+                u.FullName,
+                u.Faculty,
+                u.AvatarUrl
+            })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException("User not found.");
+
+        var existingBlock = await dbContext.UserBlocks
+            .AsNoTracking()
+            .Where(b => b.BlockerUserId == currentUserId && b.BlockedUserId == targetUserId)
+            .Select(b => new { b.CreatedAtUtc })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (existingBlock is not null)
+        {
+            return new BlockedUserDto(
+                targetUser.Id,
+                targetUser.FullName,
+                targetUser.Faculty,
+                targetUser.AvatarUrl,
+                existingBlock.CreatedAtUtc);
+        }
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var block = new UserBlock
+        {
+            Id = Guid.CreateVersion7(),
+            BlockerUserId = currentUserId,
+            BlockedUserId = targetUserId,
+            CreatedAtUtc = utcNow
+        };
+
+        dbContext.UserBlocks.Add(block);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            dbContext.Entry(block).State = EntityState.Detached;
+            var raced = await dbContext.UserBlocks
+                .AsNoTracking()
+                .Where(b => b.BlockerUserId == currentUserId && b.BlockedUserId == targetUserId)
+                .Select(b => new { b.CreatedAtUtc })
+                .FirstAsync(cancellationToken);
+
+            return new BlockedUserDto(
+                targetUser.Id,
+                targetUser.FullName,
+                targetUser.Faculty,
+                targetUser.AvatarUrl,
+                raced.CreatedAtUtc);
+        }
+
+        return new BlockedUserDto(
+            targetUser.Id,
+            targetUser.FullName,
+            targetUser.Faculty,
+            targetUser.AvatarUrl,
+            utcNow);
+    }
+
+    public async Task UnblockUserAsync(
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = await currentUserContext.GetRequiredUserIdAsync(cancellationToken);
+
+        if (targetUserId == Guid.Empty)
+        {
+            return;
+        }
+
+        await dbContext.UserBlocks
+            .Where(b => b.BlockerUserId == currentUserId && b.BlockedUserId == targetUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
 }

@@ -1,8 +1,10 @@
 using IUShare.API.Data;
 using IUShare.API.Models;
 using IUShare.API.Models.Enums;
+using IUShare.API.Options;
 using IUShare.API.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace IUShare.API.Services.Implementations;
 
@@ -12,7 +14,8 @@ namespace IUShare.API.Services.Implementations;
 public sealed class MediaDeletionProcessor(
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
-    ILogger<MediaDeletionProcessor> logger)
+    ILogger<MediaDeletionProcessor> logger,
+    IOptions<StorageOptions>? storageOptions = null)
 {
     private const int DefaultBatchSize = 50;
     private const int BaseRetrySeconds = 30;
@@ -54,6 +57,34 @@ public sealed class MediaDeletionProcessor(
         return await ProcessItemsCoreAsync(dbContext, fileStorage, items, cancellationToken);
     }
 
+    public async Task<int> PurgeCompletedAsync(CancellationToken cancellationToken = default)
+    {
+        var retentionDays = Math.Max(1, storageOptions?.Value.CompletedDeletionOutboxRetentionDays ?? 14);
+        var cutoffUtc = timeProvider.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
+
+        using var scope = scopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var deleted = await dbContext.MediaDeletionOutbox
+            .Where(m =>
+                m.Status == MediaDeletionStatus.Completed &&
+                m.CompletedAtUtc != null &&
+                m.CompletedAtUtc <= cutoffUtc)
+            .OrderBy(m => m.CompletedAtUtc)
+            .ThenBy(m => m.Id)
+            .Take(DefaultBatchSize)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (deleted > 0)
+        {
+            logger.LogInformation(
+                "Media deletion outbox cleanup purged {CompletedCount} completed items.",
+                deleted);
+        }
+
+        return deleted;
+    }
+
     private async Task<int> ProcessItemsCoreAsync(
         ApplicationDbContext dbContext,
         IFileStorageService fileStorage,
@@ -92,9 +123,9 @@ public sealed class MediaDeletionProcessor(
                     item.Status = MediaDeletionStatus.Failed;
                     logger.LogError(
                         ex,
-                        "Media deletion permanently failed after {AttemptCount} attempts for key {StorageKey}.",
+                        "Media deletion permanently failed after {AttemptCount} attempts for outbox item {OutboxItemId}.",
                         item.AttemptCount,
-                        item.StorageKey);
+                        item.Id);
                 }
                 else
                 {
@@ -104,10 +135,10 @@ public sealed class MediaDeletionProcessor(
                     item.NextAttemptAtUtc = utcNow.AddSeconds(delaySeconds);
                     logger.LogWarning(
                         ex,
-                        "Media deletion attempt {AttemptCount}/{MaxAttempts} failed for key {StorageKey}; retrying at {NextAttemptAtUtc}.",
+                        "Media deletion attempt {AttemptCount}/{MaxAttempts} failed for outbox item {OutboxItemId}; retrying at {NextAttemptAtUtc}.",
                         item.AttemptCount,
                         item.MaxAttempts,
-                        item.StorageKey,
+                        item.Id,
                         item.NextAttemptAtUtc);
                 }
             }

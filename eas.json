@@ -11,11 +11,19 @@
     },
     "preview": {
       "environment": "preview",
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://vefalas-api-prod.proudfield-45e21f35.francecentral.azurecontainerapps.io",
+        "EXPO_PUBLIC_API_TIMEOUT_MS": "15000"
+      }
     },
     "production": {
       "environment": "production",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://vefalas-api-prod.proudfield-45e21f35.francecentral.azurecontainerapps.io",
+        "EXPO_PUBLIC_API_TIMEOUT_MS": "15000"
+      }
     }
   },
   "submit": {

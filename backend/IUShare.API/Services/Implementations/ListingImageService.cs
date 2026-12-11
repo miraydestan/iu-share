@@ -159,11 +159,16 @@ public sealed class ListingImageService(
             cancellationToken);
 
         StoredFileResult stored;
-        await using (var stream = file.OpenReadStream())
+        await using (var rawStream = file.OpenReadStream())
+        await using (var sanitizedStream = await ImageMetadataSanitizer.StripMetadataAsync(
+            rawStream,
+            validated.CanonicalContentType,
+            "file",
+            cancellationToken))
         {
             stored = await fileStorage.SaveAsync(
                 MediaStoragePaths.BuildListingCategoryDirectory(listingId),
-                stream,
+                sanitizedStream,
                 validated.CanonicalExtension,
                 cancellationToken);
         }

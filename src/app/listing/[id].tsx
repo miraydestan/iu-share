@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ReportModal } from '@/components/report-modal';
 import { AppIcon } from '@/components/ui/app-icon';
 import {
   ImageLightboxModal,
@@ -40,6 +41,7 @@ import {
 import { listingService } from '@/services/listing-service';
 import { listingsRefreshBus } from '@/services/listings-refresh-bus';
 import { tokenStorage } from '@/services/token-storage';
+import { userService } from '@/services/user-service';
 import type { ListingDetailDto } from '@/types/api';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -63,6 +65,11 @@ export default function ListingDetailScreen() {
   const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
   const [lightboxVisible, setLightboxVisible] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
+  const [reportTarget, setReportTarget] = useState<{
+    type: 'User' | 'Listing';
+    id: string;
+    label: string;
+  } | null>(null);
   const trackedViewIdRef = useRef<string | null>(null);
   const isDeletedRef = useRef(false);
 
@@ -421,6 +428,54 @@ export default function ListingDetailScreen() {
                   </View>
                 )}
               </View>
+              {!isOwnListing && (
+                <View style={styles.ownerActionButtons}>
+                  <TouchableOpacity
+                    style={styles.reportOwnerBtn}
+                    activeOpacity={0.75}
+                    accessibilityLabel="Kullanıcıyı Şikâyet Et"
+                    onPress={() =>
+                      setReportTarget({
+                        type: 'User',
+                        id: listing.owner.id,
+                        label: listing.owner.fullName,
+                      })
+                    }>
+                    <AppIcon name="info" size={14} color="#B45309" />
+                    <Text style={styles.reportOwnerBtnText}>Şikâyet Et</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.blockOwnerBtn}
+                    activeOpacity={0.75}
+                    accessibilityLabel="Kullanıcıyı Engelle"
+                    onPress={() => {
+                      Alert.alert(
+                        'Kullanıcıyı Engelle',
+                        `${listing.owner.fullName} adlı kullanıcıyı engellemek istediğinize emin misiniz? Engellediğinizde birbirinize mesaj gönderemezsiniz.`,
+                        [
+                          { text: 'Vazgeç', style: 'cancel' },
+                          {
+                            text: 'Engelle',
+                            style: 'destructive',
+                            onPress: () => {
+                              void (async () => {
+                                try {
+                                  await userService.blockUser(listing.owner.id);
+                                  Alert.alert('Kullanıcı Engellendi', `${listing.owner.fullName} engellendi.`);
+                                } catch (err) {
+                                  Alert.alert('İşlem Başarısız', getErrorMessage(err, 'Kullanıcı engellenemedi.'));
+                                }
+                              })();
+                            },
+                          },
+                        ]
+                      );
+                    }}>
+                    <AppIcon name="block" size={14} color="#DC2626" />
+                    <Text style={styles.blockOwnerBtnText}>Engelle</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           </View>
 
@@ -431,6 +486,23 @@ export default function ListingDetailScreen() {
               <Text style={styles.descriptionText}>{listing.description}</Text>
             </View>
           </View>
+
+          {!isOwnListing && (
+            <TouchableOpacity
+              style={styles.reportListingBtn}
+              activeOpacity={0.75}
+              accessibilityLabel="İlanı Şikâyet Et"
+              onPress={() =>
+                setReportTarget({
+                  type: 'Listing',
+                  id: listing.id,
+                  label: listing.title,
+                })
+              }>
+              <AppIcon name="info" size={15} color="#B45309" />
+              <Text style={styles.reportListingBtnText}>İlanı Şikâyet Et</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
 
@@ -499,6 +571,16 @@ export default function ListingDetailScreen() {
         initialIndex={lightboxIndex}
         onClose={() => setLightboxVisible(false)}
       />
+
+      {reportTarget && (
+        <ReportModal
+          visible
+          targetType={reportTarget.type}
+          targetId={reportTarget.id}
+          targetLabel={reportTarget.label}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
     </View>
   );
 }
@@ -808,6 +890,59 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: BrandColors.textMuted,
     marginTop: 2,
+  },
+  blockOwnerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  blockOwnerBtnText: {
+    fontSize: 12,
+    fontFamily: BrandFonts.semibold,
+    color: '#DC2626',
+  },
+  ownerActionButtons: {
+    gap: 6,
+    alignItems: 'flex-end',
+  },
+  reportOwnerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  reportOwnerBtnText: {
+    fontSize: 12,
+    fontFamily: BrandFonts.semibold,
+    color: '#B45309',
+  },
+  reportListingBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    marginTop: 4,
+  },
+  reportListingBtnText: {
+    fontSize: 13,
+    fontFamily: BrandFonts.semibold,
+    color: '#B45309',
   },
   verifiedRow: {
     flexDirection: 'row',

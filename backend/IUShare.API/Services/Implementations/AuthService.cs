@@ -55,8 +55,12 @@ public sealed class AuthService(
         CancellationToken cancellationToken = default)
     {
         var options = securityOptions.Value;
-        var normalizedEmail = AuthValidator.ValidateRegisterRequest(request, emailValidator, options);
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var (normalizedEmail, birthDate) = AuthValidator.ValidateRegisterRequest(
+            request,
+            emailValidator,
+            options,
+            DateOnly.FromDateTime(now));
 
         var emailExists = await dbContext.Users
             .AsNoTracking()
@@ -72,6 +76,7 @@ public sealed class AuthService(
             Id = Guid.CreateVersion7(),
             Email = normalizedEmail,
             FullName = request.FullName.Trim(),
+            BirthDate = birthDate,
             University = "İstanbul Üniversitesi",
             Faculty = NormalizeOptional(request.Faculty),
             Department = NormalizeOptional(request.Department),
@@ -108,10 +113,19 @@ public sealed class AuthService(
             AttemptCount = 0
         };
 
+        var termsAcceptance = new UserTermsAcceptance
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = user.Id,
+            TermsVersion = options.ActiveTermsVersion.Trim(),
+            AcceptedAtUtc = now
+        };
+
         await using (var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken))
         {
             dbContext.Users.Add(user);
             dbContext.EmailVerificationTokens.Add(verificationToken);
+            dbContext.UserTermsAcceptances.Add(termsAcceptance);
 
             try
             {

@@ -46,7 +46,7 @@ public sealed class AuthSecurityRemediationTests(PostgresTestFixture fixture)
         var email = $"h1.{tag}@istanbul.edu.tr";
 
         var regResp = await anonClient.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
-            "Staff Member", email, StrongPassword));
+            "Staff Member", email, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
         var regDto = (await regResp.Content.ReadFromJsonAsync<RegisterResponseDto>(PostgresTestFixture.JsonOptions))!;
 
@@ -166,11 +166,11 @@ public sealed class AuthSecurityRemediationTests(PostgresTestFixture fixture)
 
         // Register unverified account (now inside 60s cooldown)
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
-            "/api/auth/register", new RegisterRequest("Unverified", unverifiedEmail, StrongPassword))).StatusCode);
+            "/api/auth/register", new RegisterRequest("Unverified", unverifiedEmail, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"))).StatusCode);
 
         // Register & verify second account
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
-            "/api/auth/register", new RegisterRequest("Verified", verifiedEmail, StrongPassword))).StatusCode);
+            "/api/auth/register", new RegisterRequest("Verified", verifiedEmail, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"))).StatusCode);
         var verOtp = fakeEmail.ExtractLatestSixDigitCode(verifiedEmail);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(
             "/api/auth/verify-email", new VerifyEmailRequest(verifiedEmail, verOtp))).StatusCode);
@@ -236,7 +236,7 @@ public sealed class AuthSecurityRemediationTests(PostgresTestFixture fixture)
 
         using var client = fixture.CreateClient();
         var resp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
-            "ASCII Check", badEmail, StrongPassword));
+            "ASCII Check", badEmail, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
 
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
         var content = await resp.Content.ReadAsStringAsync();
@@ -284,7 +284,7 @@ public sealed class AuthSecurityRemediationTests(PostgresTestFixture fixture)
 
         // Registration commits user, fails SMTP, compensates token, returns 503 with generic email message
         var regResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
-            "Flaky SMTP Student", email, StrongPassword));
+            "Flaky SMTP Student", email, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, regResp.StatusCode);
         var regErrorBody = await regResp.Content.ReadAsStringAsync();
         Assert.Contains("Unable to deliver the email right now", regErrorBody, StringComparison.Ordinal);
@@ -482,7 +482,7 @@ public sealed class AuthSecurityRemediationTests(PostgresTestFixture fixture)
         var tag = Guid.NewGuid().ToString("N")[..10];
         var unverifiedEmail = $"l5.{tag}@ogr.iu.edu.tr";
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
-            "/api/auth/register", new RegisterRequest("L5 Unverified", unverifiedEmail, StrongPassword))).StatusCode);
+            "/api/auth/register", new RegisterRequest("L5 Unverified", unverifiedEmail, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"))).StatusCode);
 
         await fixture.ExecuteDbAsync(async db =>
         {
@@ -1072,7 +1072,7 @@ public sealed class AuthSecurityRemediationTests(PostgresTestFixture fixture)
         var email = $"comp.{tag}@ogr.iu.edu.tr";
 
         var regResp = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
-            "Compensated Token Check", email, StrongPassword));
+            "Compensated Token Check", email, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, regResp.StatusCode);
 
         var compensatedCode = failingSender.ExtractLatestFailedSixDigitCode(email);
@@ -1211,7 +1211,7 @@ public sealed class AuthSecurityRemediationTests(PostgresTestFixture fixture)
         var email = $"remed.{tag}@ogr.iu.edu.tr";
 
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
-            $"Student {tag}", email, StrongPassword))).StatusCode);
+            $"Student {tag}", email, StrongPassword, AcceptedTermsVersion: "1.0", BirthDate: "2000-01-15"))).StatusCode);
         var otp = sender.ExtractLatestSixDigitCode(email);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(
             "/api/auth/verify-email", new VerifyEmailRequest(email, otp))).StatusCode);

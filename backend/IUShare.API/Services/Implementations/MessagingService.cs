@@ -63,6 +63,12 @@ public sealed class MessagingService(
                 "You cannot start a conversation on your own listing.");
         }
 
+        await EnsureUsersNotBlockedAsync(
+            currentUserId,
+            listing.OwnerId,
+            "Engelleme nedeniyle bu kullanıcıyla yeni mesajlaşma başlatılamaz.",
+            cancellationToken);
+
         var existingConversation = await dbContext.Conversations
             .FirstOrDefaultAsync(
                 c => c.ListingId == listing.Id && c.ParticipantUserId == currentUserId,
@@ -300,6 +306,11 @@ public sealed class MessagingService(
             : conversation.ListingOwnerId;
 
         await EnsureRecipientActiveAsync(recipientId, withRowShareLock: false, cancellationToken);
+        await EnsureUsersNotBlockedAsync(
+            currentUserId,
+            recipientId,
+            "Engelleme nedeniyle bu kullanıcıya mesaj gönderilemez.",
+            cancellationToken);
 
         var senderName = await dbContext.Users
             .AsNoTracking()
@@ -422,6 +433,11 @@ public sealed class MessagingService(
             ? conversation.ParticipantUserId
             : conversation.ListingOwnerId;
         await EnsureRecipientActiveAsync(mediaRecipientId, withRowShareLock: false, cancellationToken);
+        await EnsureUsersNotBlockedAsync(
+            currentUserId,
+            mediaRecipientId,
+            "Engelleme nedeniyle bu kullanıcıya mesaj gönderilemez.",
+            cancellationToken);
 
         // Validate every image (extension, MIME, size, binary magic bytes) before writing anything to storage.
         var validatedFiles = new List<(IFormFile File, ValidatedImageFile Meta)>(files.Count);
@@ -456,10 +472,15 @@ public sealed class MessagingService(
         {
             foreach (var (file, meta) in validatedFiles)
             {
-                await using var stream = file.OpenReadStream();
+                await using var rawStream = file.OpenReadStream();
+                await using var sanitizedStream = await ImageMetadataSanitizer.StripMetadataAsync(
+                    rawStream,
+                    meta.CanonicalContentType,
+                    "files",
+                    cancellationToken);
                 var stored = await fileStorage.SaveAsync(
                     MediaStoragePaths.BuildMessageCategoryDirectory(conversationId),
-                    stream,
+                    sanitizedStream,
                     meta.CanonicalExtension,
                     cancellationToken);
 
@@ -944,6 +965,25 @@ public sealed class MessagingService(
         }
 
         return content.Length > 120 ? content[..117] + "..." : content;
+    }
+
+    private async Task EnsureUsersNotBlockedAsync(
+        Guid userA,
+        Guid userB,
+        string errorMessage,
+        CancellationToken cancellationToken)
+    {
+        var isBlocked = await dbContext.UserBlocks
+            .AsNoTracking()
+            .AnyAsync(
+                b => (b.BlockerUserId == userA && b.BlockedUserId == userB) ||
+                     (b.BlockerUserId == userB && b.BlockedUserId == userA),
+                cancellationToken);
+
+        if (isBlocked)
+        {
+            throw new ConflictException(errorMessage);
+        }
     }
 
     private async Task<ConversationDto> LoadConversationDtoAsync(

@@ -89,25 +89,25 @@ Platformun doğası gereği, yalnızca doğrulanmış İstanbul Üniversitesi e-
 ### Yurt Dışındaki Teknik Hizmet Sağlayıcıları ve Aktarım Durumu
 Uygulamanın teknik altyapısı kapsamında kişisel veriler aşağıdaki yurt dışı hizmet sağlayıcılarına aktarılabilmektedir:
 
-1. **Neon (Bulut PostgreSQL Veritabanı — AWS Europe Central 1, Frankfurt, Almanya):**
+1. **Neon — Databricks, Inc. (Bulut PostgreSQL Veritabanı — `aws-eu-central-1`, Frankfurt, Almanya):**
    - *Aktarılan Veriler:* İlişkisel veritabanında tutulan kullanıcı, doğum tarihi, ilan, mesaj, mesaj eki üst verisi, ödünç işlem, şikâyet, engelleme, sözleşme onayı, bildirim ve oturum verileri.
-   - *Amaç ve Rol:* Veritabanı barındırma hizmeti (Neon/Databricks **veri işleyen** konumundadır). Alt işleyen zincirinde AWS (Frankfurt veri merkezi) ve platform izleme sağlayıcıları yer alabilir.
+   - *Amaç, Rol ve İşleme Ülkeleri:* Veritabanı barındırma hizmeti (sözleşme tarafı: **Databricks, Inc.** — ABD; veri işleyen). Veriler Frankfurt (Almanya) bölgesinde depolanır; alt işleyen zincirinde AWS ve platform izleme sağlayıcıları (örn. Grafana Labs — ABD) yer alabilir.
    - *Aktarım Mekanizması:* Sağlayıcı genel DPA/GDPR taahhütleri sunmakla birlikte KVKK m. 9/4 kapsamında imzalanıp Kurum'a bildirilmiş bir Standart Sözleşme henüz bulunmamaktadır.
-2. **Microsoft Azure (`Azure Container Apps` ve `Azure Blob Storage` — France Central, Fransa):**
+2. **Microsoft Azure — Microsoft Ireland Operations Limited (`Azure Container Apps` ve `Azure Blob Storage` — `France Central`, Fransa):**
    - *Aktarılan Veriler:* API üzerinden işlenen tüm uygulama istekleri ile EXIF/GPS temizliği sonrası özel erişimli depolamaya kaydedilen profil avatarları, ilan görselleri ve sohbet ekleri.
-   - *Amaç ve Rol:* Uygulama sunucusu ve bulut dosya depolama (**veri işleyen**). Microsoft EU Data Boundary kapsamında veriler France Central bölgesinde tutulur.
-   - *Aktarım Mekanizması:* Microsoft DPA şartları bulunmakla birlikte KVKK m. 9/4 kapsamında imzalanıp Kurum'a bildirilmiş Standart Sözleşme henüz tamamlanmamıştır.
-3. **Brevo (SMTP E-posta Sağlayıcısı — AB Altyapısı, OVH Fransa/Almanya ve GCP Belçika):**
+   - *Amaç, Rol ve İşleme Ülkeleri:* Uygulama sunucusu ve bulut dosya depolama (sözleşme tarafı: **Microsoft Ireland Operations Limited** — İrlanda; veri işleyen). Veriler Microsoft EU Data Boundary kapsamında France Central (Fransa) bölgesinde depolanır; ancak küresel teknik destek veya bakım erişimi durumunda ABD ve diğer Microsoft destek merkezlerinden sınırlı erişim gerçekleşebilir.
+   - *Aktarım Mekanizması:* Microsoft Products and Services DPA şartları bulunmakla birlikte KVKK m. 9/4 kapsamında imzalanıp Kurum'a bildirilmiş Standart Sözleşme (Modül 2) henüz tamamlanmamıştır.
+3. **Brevo — Sendinblue SAS (SMTP E-posta Sağlayıcısı — Paris, Fransa):**
    - *Aktarılan Veriler:* Hesap doğrulama ve parola sıfırlama OTP e-postaları kapsamında alıcı adı, alıcı e-posta adresi, e-posta konusu ve 6 haneli OTP kodu.
-   - *Amaç ve Rol:* İşlemsel e-posta iletimi (**veri işleyen**).
-   - *Aktarım Mekanizması:* Brevo genel kullanım koşulları ekinde DPA sunmakla birlikte KVKK m. 9/4 kapsamında Standart Sözleşme imzası ve Kurum bildirimi henüz tamamlanmamıştır.
-4. **Expo / EAS / Expo Push Service (`https://exp.host` — Google Cloud Platform altyapısı, ağırlıklı ABD):**
-   - *Aktarılan Veriler:* `ExpoPushToken`, gönderen adı/ilan başlığı/mesaj içeriği **içermeyen** minimize edilmiş bildirim başlık/gövdesi ve yalnızca deep-link referans kimlikleri.
-   - *Amaç ve Rol:* Anlık bildirim yönlendirmesi ve teslimat makbuzu takibi (**veri işleyen**; Expo, bildirim payload'ını Apple/Google'a ilettikten sonra sildiğini beyan etmektedir).
-   - *Aktarım Mekanizması:* KVKK m. 9/4 kapsamında Standart Sözleşme imzası ve Kurum bildirimi henüz tamamlanmamıştır.
-5. **Apple (APNs) ve Google (Firebase Cloud Messaging — FCM):**
-   - *Aktarılan Veriler:* Expo Push Service üzerinden yönlendirilen cihaz push tokenı ve minimize edilmiş bildirim metni/yönlendirme kimlikleri. *(Uygulamada Firebase Analytics, Crashlytics veya reklam/takip SDK'sı bulunmamaktadır.)*
-   - *Amaç, Rol ve Aktarım Mekanizması:* iOS (APNs) ve Android (FCM) cihazlara bildirim ulaştırılması amacıyla küresel altyapılar üzerinden işlenir. Apple ve Google'ın push ekosistemindeki veri sorumlusu/veri işleyen rol ayrımı ile KVKK m. 9/4 kapsamındaki sözleşmesel aktarım güvenceleri henüz tamamlanmamıştır.
+   - *Amaç, Rol ve İşleme Ülkeleri:* İşlemsel e-posta iletimi (sözleşme tarafı: **Sendinblue SAS** — Fransa; veri işleyen). Birincil altyapı AB'de (OVH Fransa/Almanya ve GCP Belçika) konumlanmakla birlikte destek ve belirli alt işleyenler AB dışındaki ülkelerde bulunabilir.
+   - *Aktarım Mekanizması:* Brevo genel kullanım koşulları ekinde GDPR DPA (Appendix 3) sunmakla birlikte KVKK m. 9/4 kapsamında Standart Sözleşme (Modül 2) imzası ve Kurum bildirimi henüz tamamlanmamıştır.
+4. **Expo / EAS / Expo Push Service — 650 Industries, Inc. (`https://exp.host` — Palo Alto, ABD):**
+   - *Aktarılan Veriler:* `ExpoPushToken`, gönderen adı/ilan başlığı/mesaj içeriği **içermeyen** minimize edilmiş bildirim başlık/gövdesi, yalnızca deep-link referans kimlikleri ve Expo Updates/EAS telemetri belirteçleri.
+   - *Amaç, Rol ve İşleme Ülkeleri:* Anlık bildirim yönlendirmesi, teslimat makbuzu takibi ve uygulama derleme/güncelleme altyapısı (sözleşme tarafı: **650 Industries, Inc.** — ABD; son kullanıcı bildirim verilerinde veri işleyen). Altyapı ağırlıklı olarak ABD'de (AWS/GCP/Cloudflare/Sentry) işletilir; bildirim teslimi için Apple APNs ve Google FCM'e yönlendirme yapılır.
+   - *Aktarım Mekanizması:* KVKK m. 9/4 kapsamında Standart Sözleşme (Modül 2) imzası ve Kurum bildirimi henüz tamamlanmamıştır.
+5. **Apple (APNs — Apple Distribution International Ltd. / Apple Inc.) ve Google (Firebase Cloud Messaging — Google Ireland Limited / Google LLC):**
+   - *Aktarılan Veriler:* Expo Push Service üzerinden dolaylı olarak yönlendirilen cihaz push tokenı ve minimize edilmiş bildirim metni/yönlendirme kimlikleri. *(Uygulamada Firebase Analytics, Crashlytics veya reklam/takip SDK'sı bulunmamaktadır.)*
+   - *Amaç, Rol ve Aktarım Mekanizması:* iOS (APNs) ve Android (FCM) cihazlara bildirim ulaştırılması amacıyla küresel altyapılar üzerinden işlenir. Apple (bağımsız ağ operatörü/veri sorumlusu) ve Google (Firebase DPA kapsamında veri işleyen / dolaylı alıcı) ile olan aktarım zincirinde KVKK m. 9/4 kapsamındaki sözleşmesel güvenceler henüz tamamlanmamıştır.
 
 **KVKK m. 9 Kapsamında Yurt Dışı Aktarım Güvence Durumu:**
 - Türkiye Cumhuriyeti ile söz konusu sağlayıcıların bulunduğu ülkeler bakımından KVKK m. 9/1 kapsamında ilan edilmiş bir **yeterlilik kararı bulunmamaktadır**.

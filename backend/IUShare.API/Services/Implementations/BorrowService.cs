@@ -84,6 +84,18 @@ public sealed class BorrowService(
             lenderId = currentUserId;
         }
 
+        var isBlocked = await dbContext.UserBlocks
+            .AsNoTracking()
+            .AnyAsync(
+                b => (b.BlockerUserId == borrowerId && b.BlockedUserId == lenderId) ||
+                     (b.BlockerUserId == lenderId && b.BlockedUserId == borrowerId),
+                cancellationToken);
+
+        if (isBlocked)
+        {
+            throw new ConflictException("Engelleme nedeniyle bu kullanıcıya talep gönderilemez.");
+        }
+
         var duplicatePending = await dbContext.BorrowRequests
             .AsNoTracking()
             .AnyAsync(

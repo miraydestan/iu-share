@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.vefalas.app"
+      "bundleIdentifier": "com.vefalas.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.vefalas.app",
@@ -38,7 +41,20 @@
           "imageWidth": 160
         }
       ],
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "İlanlara, sohbet mesajlarına ve profilinize fotoğraf ekleyebilmek için fotoğraf arşivinize erişim izni gerekir.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-notifications",
         {

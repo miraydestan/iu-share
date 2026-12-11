@@ -125,6 +125,12 @@ function RootNavigator() {
         <Stack.Screen name="create-listing" />
         <Stack.Screen name="favorites" />
         <Stack.Screen
+          name="blocked-users"
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
           name="notifications"
           options={{
             animation: 'slide_from_right',

@@ -8,7 +8,9 @@ public sealed record RegisterRequest(
     string Password,
     string? Faculty = null,
     string? Department = null,
-    string? Grade = null);
+    string? Grade = null,
+    string? AcceptedTermsVersion = null,
+    string? BirthDate = null);
 
 public sealed record RegisterResponseDto(
     Guid UserId,
